@@ -1,6 +1,7 @@
 package stepdefinitions;
 
 import api.constants.ContextKeys;
+import api.model.common.Product;
 import api.payloads.response.CreateOrderResponse;
 import api.service.AddToCartService;
 import api.service.CreateOrderService;
@@ -25,6 +26,9 @@ public class ApiSteps {
 
     private final AddToCartService addToCartService;
     private final CreateOrderService createOrderService;
+//    private final Product products=new Product();
+//List<Product> products =
+//        (List<Product>) context.get(ContextKeys.PRODUCTS);
 
     TestContextManager context;
 //    CartService cartService;
@@ -72,6 +76,52 @@ public class ApiSteps {
 
     }
 
+//    @Given("user adds product to cart using API and validate the same product in UI")
+//    public void userAddsProductToCartUsingAPIAndValidateTheSameProductInUI(
+//            DataTable dataTable) {
+//
+//        List<String> productNames = dataTable.asList(String.class);
+//
+//        context.put("addedProducts", productNames);
+//
+//        for (String productName : productNames) {
+//
+//            Product product = products.stream()
+//                    .filter(p ->
+//                            p.productName.equalsIgnoreCase(
+//                                    productName.trim()
+//                            )
+//                    )
+//                    .findFirst()
+//                    .orElseThrow(() ->
+//                            new RuntimeException(
+//                                    "Product not found: " + productName
+//                            ));
+//
+//            addToCartService.addToCart(context.get(ContextKeys.USER_ID).toString(), product);
+//        }
+//
+//        context.getDriver()
+//                .navigate()
+//                .to("https://rahulshettyacademy.com/client/#/dashboard/cart");
+//
+//        context.getDriver().navigate().refresh();
+//        context.getCustomActions().waitForPageLoad();
+//
+//        for (String productName : productNames) {
+//
+//            Assert.assertTrue(
+//                    cartPage.verifyProductsPresence(productName.trim()),
+//                    "Product not present in cart page: " + productName
+//            );
+//        }
+//
+//        AllureUtility.captureScreenshot(
+//                context.getDriver(),
+//                "Added Products in Cart"
+//        );
+//    }
+
     @Given("user adds product to cart using API and validate the same product in UI")
     public void userAddsProductToCartUsingAPIAndValidateTheSameProductInUI(DataTable dataTable) throws InterruptedException {
         List<String> productNames = dataTable.asList(String.class);
@@ -79,7 +129,6 @@ public class ApiSteps {
 
         // Add products to cart using API and validate response
         for(String productName:productNames) {
-            context.put("",productName.trim());
 
             addToCartService.addToCart(context.get(ContextKeys.USER_ID).toString(), productName);
 

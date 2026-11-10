@@ -3,6 +3,7 @@ package api.service;
 import api.builder.AddToCartRequestBulider;
 import api.client.AddToCartClient;
 import api.constants.ContextKeys;
+import api.model.common.Product;
 import api.model.request.AddToCartRequest;
 import api.model.response.AddToCartResponse;
 import api.model.response.LoginResponse;
@@ -23,9 +24,9 @@ public class AddToCartService {
         this.context = context;
     }
 
-    public void addToCart(String userID, String productId) {
+    public void addToCart(String userID, String productName) {
 
-        AddToCartRequest request = AddToCartRequestBulider.build(userID, productId);
+        AddToCartRequest request = AddToCartRequestBulider.build(userID, productName);
 
         logRequest("Add to Cart",request);
 
@@ -35,7 +36,7 @@ public class AddToCartService {
 
         addAllureReport(response);
 
-        saveContext(response, productId);
+        saveContext(response);
 
     }
 
@@ -44,7 +45,7 @@ public class AddToCartService {
                 "Message", response.message);
     }
 
-    private void saveContext(AddToCartResponse response, String productId) {
-        context.put(ContextKeys.PRODUCT_ID, productId);
+    private void saveContext(AddToCartResponse response) {
+        context.put(ContextKeys.PRODUCT_ID, response);
     }
 }

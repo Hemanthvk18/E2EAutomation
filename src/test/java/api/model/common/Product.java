@@ -26,5 +26,6 @@ public class Product {
 
     public String productAddedBy;
 
+    public int __v;
 
 }

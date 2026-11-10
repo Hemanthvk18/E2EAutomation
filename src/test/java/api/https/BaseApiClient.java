@@ -84,7 +84,7 @@ public abstract class BaseApiClient {
                         cfg.httpTimeout(),
                         cfg.logonFailureOnly()
                 ))
-                .header("Authorization", "Bearer" + AuthContext.getBearerToken());
+                .header("Authorization", "Bearer " + AuthContext.getBearerToken());
 
         if (textParts != null) {
             textParts.forEach(spec::multiPart);

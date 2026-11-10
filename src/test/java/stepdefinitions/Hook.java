@@ -8,6 +8,7 @@ import api.client.LoginClient;
 import api.model.request.LoginRequest;
 import api.model.response.LoginResponse;
 import api.service.LoginService;
+import auth.AuthContext;
 import io.cucumber.java.*;
 import io.qameta.allure.Allure;
 import managers.DriverManager;
@@ -216,6 +217,8 @@ public class Hook {
         String token = response.token;
         String userId = response.userId;
         String message = response.message;
+
+        AuthContext.setBearerToken(token);
 
         // Store in context (parallel safe)
 //        context.setToken(token);
