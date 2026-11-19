@@ -9,7 +9,10 @@
     <Appenders>
         <Console name="Console" target="SYSTEM_OUT">
             <PatternLayout>
-                <Pattern>%d{yyyy-MM-dd HH:mm:ss} %highlight{%-5level}-{ERROR=red} %X{scenarioName}-%c{1} %msg%n
+<!--                <Pattern>%d{yyyy-MM-dd HH:mm:ss} %highlight{%-5level}-{ERROR=red} %X{scenarioName}-%c{1} %msg%n-->
+<!--                </Pattern>-->
+                <Pattern>
+                    %d{yyyy-MM-dd HH:mm:ss} [%t] %highlight{%-5level}-{ERROR=red} [User:%X{testUser}] %X{scenarioName}-%c{1} %msg%n
                 </Pattern>
             </PatternLayout>
         </Console>

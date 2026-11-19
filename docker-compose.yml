@@ -1,0 +1,31 @@
+
+services:
+  qa-automation:
+
+    # Use the existing Docker image
+    image: qa-automation:phase1
+
+    # Container name
+    container_name: qa-automation-compose
+
+    # Environment variables from .env
+    env_file:
+      - .env
+
+    # Chrome shared memory
+    shm_size: "2gb"
+
+    # Persistent report folders
+    volumes:
+      - ./docker-reports/allure-results:/app/docker-reports/allure-results
+      - ./docker-reports/allure-reports:/app/docker-reports/allure-reports
+      - ./docker-reports/history:/app/docker-reports/history
+
+    # Maven execution with Docker-specific reporting paths
+    command:
+      - mvn
+      - clean
+      - test
+      - -Dallure.results.directory=docker-reports/allure-results
+      - -Dallure.report.directory=docker-reports/allure-reports
+      - -Dallure.history.directory=docker-reports

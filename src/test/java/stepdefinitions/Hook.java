@@ -62,9 +62,26 @@ public class Hook {
         userPoolManager = new UserPoolManager(ConfigReader.getConfigReader());
         // Initialize capability mapper (maps tags to categories)
         capabilityMapper = new UserCapabilityMapper(ConfigReader.getConfigReader());
-        String timestamp = new SimpleDateFormat("MMM-dd-yyyy-HH_mm").format(new Date());
-        String baseDir = "allure-reports";
-        allureReportDirectory = baseDir + "/allure-report-" + timestamp;
+//        String timestamp = new SimpleDateFormat("MMM-dd-yyyy-HH_mm").format(new Date());  //doc
+//        String baseDir = "allure-reports";  //doc
+//        allureReportDirectory = baseDir + "/allure-report-" + timestamp;  //doc
+
+        String baseDir = System.getProperty(
+                "allure.report.directory",
+                "allure-reports"
+        );
+
+        boolean dockerExecution = System.getProperty(
+                "allure.report.directory"
+        ) != null;
+
+        if (dockerExecution) {
+            allureReportDirectory = baseDir + "/latest";
+        } else {
+            String timestamp = new SimpleDateFormat("MMM-dd-yyyy-HH_mm").format(new Date());
+            allureReportDirectory = baseDir + "/allure-report-" + timestamp;
+        }
+
         java.nio.file.Files.createDirectories(java.nio.file.Paths.get(baseDir));
         java.nio.file.Files.createDirectories(java.nio.file.Paths.get("logs"));
     }
@@ -73,16 +90,38 @@ public class Hook {
     @AfterAll()
     public static void after_all() {
         try {
+
+            String allureResultsDir = System.getProperty(
+                    "allure.results.directory",
+                    "allure-results"
+            );
+
+            String allureHistoryDir = System.getProperty(
+                    "allure.history.directory",
+                    ".last-history"
+            );
+
             FileUtility.copyDir(
-                    Paths.get(".last-history", "history"),
-                    Paths.get("allure-results", "history")
+//                    Paths.get(".last-history", "history"), //doc
+//                    Paths.get("allure-results", "history") //doc
+
+                    Paths.get(allureHistoryDir, "history"),
+                    Paths.get(allureResultsDir, "history")
             );
             String monthAndDay = new SimpleDateFormat("MMM-dd").format(new Date());
-            String filename = "eTool Automation Test Report" + monthAndDay + ".html";
-            String reportTitle = "eTool Cucumber Automation Report";
-            AllureUtility.generateAllureReport(allureReportDirectory, "allure-results", reportTitle, filename,
+//            String filename = "E2E Automation Test Report" + monthAndDay + ".html"; //doc
+            String filename = System.getProperty("allure.report.directory") != null
+                    ? null
+                    : "E2E Automation Test Report" + monthAndDay + ".html";
+            String reportTitle = "E2E Cucumber Automation Report";
+            AllureUtility.generateAllureReport(allureReportDirectory,
+//                    "allure-results",  // doc
+                    System.getProperty("allure.results.directory", "allure-results"),
+                    reportTitle,
+                    filename,
                     ConfigReader.getConfigReader().getProperty("browser"),
-                    ConfigReader.getConfigReader().getProperty("url"));
+                    ConfigReader.getConfigReader().getProperty("url")
+            );
 
         } catch (IOException | InterruptedException e) {
             e.printStackTrace();
@@ -207,6 +246,8 @@ public class Hook {
         String email = config.getEmail(userKey);
         String password = config.getPass(userKey);
 
+        ThreadContext.put("testUser", email);
+
         validateCredentials(userKey, email, password);
         AllureUtility.addSubStepForData("User ID Data", "User ID", email);
 
@@ -256,6 +297,9 @@ public class Hook {
         ConfigReader config = ConfigReader.getConfigReader();
         String email = config.getEmail(userKey);
         String password = config.getPass(userKey);
+
+        ThreadContext.put("testUser", email);
+
 
         validateCredentials(userKey, email, password);
         AllureUtility.addSubStepForData("User ID Data", "User ID", email);
