@@ -1,10 +1,7 @@
 package api.https;
 
-import io.restassured.RestAssured;
 import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.filter.Filter;
-import io.restassured.filter.log.RequestLoggingFilter;
-import io.restassured.filter.log.ResponseLoggingFilter;
 import io.restassured.specification.RequestSpecification;
 
 import java.time.Duration;
@@ -22,13 +19,7 @@ public final class RestAssuredConfigFactory {
         if (spec == null) {
             List<Filter> filters = new ArrayList<>();
             filters.add(RetryFilterFactory.retryFilter(3, 300, new int[]{429, 500, 502, 503, 504}));
-
-            if (!logonFailureOnly) {
-                filters.add(new RequestLoggingFilter());
-                filters.add(new ResponseLoggingFilter());
-            } else {
-                RestAssured.enableLoggingOfRequestAndResponseIfValidationFails();
-            }
+            filters.add(new ApiLoggingFilter());
 
             spec = new RequestSpecBuilder()
                     .setBaseUri(baseUrl)

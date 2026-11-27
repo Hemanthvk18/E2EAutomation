@@ -12,8 +12,6 @@ import api.validator.LoginValidator;
 import managers.TestContextManager;
 import utilities.AllureUtility;
 
-import static api.helper.ApiLogHelper.logRequest;
-
 public class AddToCartService {
 
     private final TestContextManager context;
@@ -27,8 +25,6 @@ public class AddToCartService {
     public void addToCart(String userID, String productName) {
 
         AddToCartRequest request = AddToCartRequestBulider.build(userID, productName);
-
-        logRequest("Add to Cart",request);
 
         AddToCartResponse response = client.addToCart(request);
 

@@ -2,8 +2,11 @@ package api.https;
 
 import io.restassured.filter.Filter;
 import io.restassured.response.Response;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class RetryFilterFactory {
+    private static final Logger logger = LoggerFactory.getLogger(RetryFilterFactory.class);
 
     public static Filter retryFilter(
             int maxRetries,
@@ -17,12 +20,6 @@ public class RetryFilterFactory {
             while (true) {
 
                 try {
-
-                    System.out.println("Retry Filter Thread: " + Thread.currentThread().getName());
-
-                    System.out.println("Request URI: " + req.getURI());
-
-                    System.out.println("Retry Attempt: " + attempt);
 
                     Response response = ctx.next(req, res);
 
@@ -41,15 +38,14 @@ public class RetryFilterFactory {
 
                         return response;
                     }
+                    logger.warn("Retrying API request | method={} uri={} status={} attempt={} maxRetries={}",
+                            req.getMethod(), req.getURI(), sc, attempt + 1, maxRetries);
 
 
                 } catch (Exception e) {
 
-                    System.out.println(
-                            "Retry Attempt "
-                                    + attempt
-                                    + "failed: "
-                                    + e.getMessage());
+                    logger.warn("API request attempt {} failed | method={} uri={} cause={}",
+                            attempt, req.getMethod(), req.getURI(), e.getClass().getSimpleName());
 
                     if (attempt >= maxRetries) {
                         throw e;
@@ -75,7 +71,6 @@ public class RetryFilterFactory {
         try {
             Thread.sleep(ms);
         } catch (InterruptedException ignored) {
-
         }
     }
 }

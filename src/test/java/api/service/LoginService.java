@@ -9,8 +9,6 @@ import api.validator.LoginValidator;
 import managers.TestContextManager;
 import utilities.AllureUtility;
 
-import static api.helper.ApiLogHelper.logRequest;
-
 public class LoginService {
     private final TestContextManager context;
     private final LoginClient client = new LoginClient();
@@ -22,8 +20,6 @@ public class LoginService {
     public LoginResponse loginToApplication(String username, String password) {
 
         LoginRequest request = LoginRequestBuilder.build(username, password);
-
-        logRequest("Login",request);
 
         LoginResponse response = client.login(request);
 

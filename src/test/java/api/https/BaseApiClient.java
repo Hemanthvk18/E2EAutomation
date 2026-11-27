@@ -2,11 +2,14 @@ package api.https;
 
 import api.model.request.LoginRequest;
 import auth.AuthContext;
+import io.restassured.filter.log.LogDetail;
 import io.restassured.http.ContentType;
 import utilities.ConfigReader;
 import io.restassured.response.Response;
 
 import io.restassured.specification.RequestSpecification;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 
@@ -14,10 +17,14 @@ import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static io.restassured.module.jsv.JsonSchemaValidator.matchesJsonSchemaInClasspath;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.lessThan;
 
 //Common helpers for all API clients.
 
 public abstract class BaseApiClient {
+    private static final Logger logger = LoggerFactory.getLogger(BaseApiClient.class);
 
     protected final ConfigReader cfg;
     private final String baseUrl = ConfigReader.getConfigReader().getBaseUrl();
@@ -36,7 +43,7 @@ public abstract class BaseApiClient {
                         .baseUri(baseUrl)
                         .contentType(ContentType.JSON)
                         .body(request)                      //SERIALIZATION (Java Object → JSON)
-                        .log().all()
+                        .log().ifValidationFails(LogDetail.URI)
 
                         .when()
                         .post(path)
@@ -62,6 +69,7 @@ public abstract class BaseApiClient {
                 .header("Authorization", token)
                 .contentType("application/json")
                 .body(payload)
+                .log().ifValidationFails(LogDetail.URI)
                 .post(path)
                 .then()
                 .extract().response();
@@ -86,6 +94,7 @@ public abstract class BaseApiClient {
                         cfg.httpTimeout(),
                         cfg.logonFailureOnly()
                 ))
+                .log().ifValidationFails(LogDetail.URI)
                 .header("Authorization", AuthContext.getBearerToken());
 
         if (textParts != null) {
@@ -132,15 +141,18 @@ public abstract class BaseApiClient {
             throw new RuntimeException(operation + " returned null response");
         }
 
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-
+        try {
+            response.then()
+                    .log().ifValidationFails(LogDetail.STATUS)
+                    .assertThat()
+                    .statusCode(allOf(greaterThanOrEqualTo(200), lessThan(300)));
+            logger.info("{} HTTP status validation passed | status={}", operation, response.statusCode());
+        } catch (AssertionError e) {
+            logger.error("{} HTTP status validation failed | status={}", operation, response.statusCode());
             throw new RuntimeException(
-                    operation
-                            + "failed.Status = "
-                            + response.statusCode()
-                            + ", response="
-                            + response.asString());
-
+                    operation + " failed with status " + response.statusCode()
+                            + ", response=" + response.asString(),
+                    e);
         }
     }
 
@@ -150,9 +162,12 @@ public abstract class BaseApiClient {
             String operation) {
         try {
             response.then()
+                    .log().ifValidationFails(LogDetail.STATUS)
                     .assertThat()
                     .body(matchesJsonSchemaInClasspath(schemaPath));
+            logger.info("{} response schema validation passed | schema={}", operation, schemaPath);
         } catch (AssertionError e) {
+            logger.error("{} response schema validation failed | schema={}", operation, schemaPath);
             throw new AssertionError(
                     operation + " response did not match schema '" + schemaPath + "': " + e.getMessage(),
                     e);
