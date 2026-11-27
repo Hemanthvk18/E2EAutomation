@@ -21,6 +21,7 @@ public class LoginClient extends BaseApiClient {
             Response response = postLogin(loginEndpoint(), request);
 
             validateSuccessfulResponse(response, "Login");
+            validateResponseSchema(response, "schemas/login-schema.json", "Login");
 
             return response.as(LoginResponse.class); // DESERIALIZATION (JSON → Java Object) --> RESPONSE MAPPING
 
@@ -53,4 +54,3 @@ public class LoginClient extends BaseApiClient {
  Inject into Browser
 
  */
-

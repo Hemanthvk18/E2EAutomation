@@ -132,6 +132,7 @@ public class Hook {
     @Before(order = 1)
     public void beforeScenario(Scenario scenario) throws Exception {
 
+        boolean apiOnly = scenario.getSourceTagNames().contains("@module:API");
 
         // Step 1: Determine test needs from @tags
         Set<String> capabilities = determineCapabilities(scenario);
@@ -161,35 +162,40 @@ public class Hook {
         logger.info("Starting Scenario: {}", scenario.getName());
         logger.info("Module for this scenario: {}", moduleFromTag);
         logger.info("-----------------------------------------------------------");
-        logger.info(" Initializing WebDriver for scenario: {}", scenario.getName());
         logger.info("Acquired {} user: {} for scenario: {}", category, userKey, scenario.getName());
 
-        // Step 5: Initialize WebDriver (browser)
-        try {
-            logger.info("About to initialize WebDriver for scenario: {}", scenario.getName());
-            driver = driverManager.initializeDriver();
-            logger.info("{} Driver = {}", scenario.getName(), driver.hashCode());
-            logger.info("WebDriver initialized successfully");
-        } catch (Exception ex) {
-            logger.error("CRITICAL: WebDriver initialization failed for scenario: {}. Error: {}",
-                    scenario.getName(), ex.getMessage(), ex);
-            throw ex;
+        if (!apiOnly) {
+            logger.info("Initializing WebDriver for scenario: {}", scenario.getName());
+            try {
+                logger.info("About to initialize WebDriver for scenario: {}", scenario.getName());
+                driver = driverManager.initializeDriver();
+                logger.info("{} Driver = {}", scenario.getName(), driver.hashCode());
+                logger.info("WebDriver initialized successfully");
+            } catch (Exception ex) {
+                logger.error("CRITICAL: WebDriver initialization failed for scenario: {}. Error: {}",
+                        scenario.getName(), ex.getMessage(), ex);
+                throw ex;
+            }
+
+            context.setDriver(driver);
+            context.setPageObjectManager(pageObjectManager);
+            context.setWebdriverWait(new WebDriverWait(driver, context.getCurrentTimeout()));
+            context.setCustomWait(new CustomWait(driver, context));
+            context.setCustomActions(
+                    new CustomWebElementActions(driver, context.getCustomWait(), context.getWebdriverWait()));
+            context.setNetworkCaptureUtil(new NetworkCaptureUtil(driver));
+            context.getNetworkCaptureUtil().startCapturing();
+        } else {
+            logger.info("API-only scenario; skipping WebDriver and browser network setup");
         }
-        // Step 6: Setup context with all tools
-        context.setDriver(driver);
-        context.setPageObjectManager(pageObjectManager);
-        context.setWebdriverWait(new WebDriverWait(driver, context.getCurrentTimeout()));
-        context.setCustomWait(new CustomWait(driver, context));
-        context.setCustomActions(
-                new CustomWebElementActions(driver, context.getCustomWait(), context.getWebdriverWait()));
-        context.setNetworkCaptureUtil(new NetworkCaptureUtil(driver));
-        context.getNetworkCaptureUtil().startCapturing();
 
         // Step 7: Navigate to URL and perform login based on tags
         if (scenario.getSourceTagNames().contains("@APILogin")) {
             logger.info("Performing API Login for scenario: {}", scenario.getName());
             performApiLogin(userKey, category);
 
+        } else if (apiOnly) {
+            throw new IllegalStateException("API-only scenarios must include the @APILogin tag");
         } else {
             // Navigate to login page only for UI login
             driver.get(url);
@@ -267,8 +273,9 @@ public class Hook {
         logger.info("Token generated successfully");
         logger.info("Login Message: {}", message);
 
-        // Inject token into browser
-        injectTokenAndNavigate(token);
+        if (driver != null) {
+            injectTokenAndNavigate(token);
+        }
 
     }
 
@@ -335,28 +342,32 @@ public class Hook {
             logger.error("Failed to capture screenshot for scenario: {}, Exception message: {}", scenario.getName(), e.getMessage());
         } finally {
             context.resetData();
-            Allure.addAttachment(context.getCustomActions().getUrl(), new ByteArrayInputStream(
-                    ((TakesScreenshot) context.getDriver()).getScreenshotAs(OutputType.BYTES)));
+            if (context.getDriver() != null) {
+                try {
+                    Allure.addAttachment(context.getCustomActions().getUrl(), new ByteArrayInputStream(
+                            ((TakesScreenshot) context.getDriver()).getScreenshotAs(OutputType.BYTES)));
+                } catch (Exception e) {
+                    logger.error("Failed to attach scenario screenshot: {}", e.getMessage(), e);
+                }
+            }
 
             if (context.getUserKey() != null && context.getUserCategory() != null) {
                 // Release user back to pool for other tests
                 userPoolManager.releaseUser(context.getUserCategory(), context.getUserKey());
                 logger.info("Released {} user: {}", context.getUserCategory(), context.getUserKey());
-
-                // Close browser
-                if (context.getDriver() != null) {
-                    logger.info("Closing WebDriver after scenario execution.");
-                    context.getDriver().quit();
-                }
-
-                ThreadContext.clearAll();
-                // Stop network capture
-                context.getNetworkCaptureUtil().stop();
-                // Cleanup temp files
-                FileUtility.cleanUpFolder(FileConstants.DOWNLOAD_DIRECTORY);
-
-
             }
+
+            if (context.getDriver() != null) {
+                logger.info("Closing WebDriver after scenario execution.");
+                context.getDriver().quit();
+            }
+            ThreadContext.clearAll();
+            AuthContext.clearAll();
+            if (context.getNetworkCaptureUtil() != null) {
+                context.getNetworkCaptureUtil().stop();
+            }
+            FileUtility.cleanUpFolder(FileConstants.DOWNLOAD_DIRECTORY);
+
         }
     }
 }

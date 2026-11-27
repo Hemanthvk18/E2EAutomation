@@ -4,7 +4,6 @@ import api.builder.CreateOrderRequestBuilder;
 import api.client.CreateOrderClient;
 import api.constants.ContextKeys;
 import api.model.request.CreateOrderRequest;
-import api.model.response.AddToCartResponse;
 import api.model.response.CreateOrderResponse;
 import api.validator.CreateOrderValidator;
 import managers.TestContextManager;
@@ -22,33 +21,30 @@ public class CreateOrderService {
         this.context = context;
     }
 
-    public void createOrder(String country, String productId) {
+    public CreateOrderResponse createOrder(String country, List<String> productNames) {
 
-        CreateOrderRequest request = CreateOrderRequestBuilder.build(country, productId);
+        CreateOrderRequest request = CreateOrderRequestBuilder.build(country, productNames);
 
         CreateOrderResponse response= client.createOrder(request);
 
         CreateOrderValidator.validate(response);
 
-        addAllureReport(response,productId);
+        addAllureReport(response);
 
-        saveContext(response, productId);
-
-
+        saveContext(response);
+        return response;
 
     }
 
-    private void addAllureReport(CreateOrderResponse response,String productId) {
+    private void addAllureReport(CreateOrderResponse response) {
         AllureUtility.addSubStepForData("Order Status",
                 "Message", response.message);
 
         AllureUtility.addSubStepForData("Order Status",
                 "Order ID", String.valueOf(response.orders));
-
-
     }
 
-    private void saveContext(CreateOrderResponse response, String productId) {
+    private void saveContext(CreateOrderResponse response) {
         context.put(ContextKeys.ORDER_ID, response.orders);
     }
 }

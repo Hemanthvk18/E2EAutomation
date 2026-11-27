@@ -17,6 +17,7 @@ public class CreateOrderClient extends BaseApiClient {
             Response response = postJson(createOrderEndpoint(), request);
 
             validateSuccessfulResponse(response, "Create Order");
+            validateResponseSchema(response, "schemas/order-schema.json", "Create Order");
 
             return response.as(CreateOrderResponse.class);
 

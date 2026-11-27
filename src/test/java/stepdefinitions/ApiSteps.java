@@ -1,11 +1,9 @@
 package stepdefinitions;
 
 import api.constants.ContextKeys;
-import api.model.common.Product;
-import api.payloads.response.CreateOrderResponse;
+import api.model.response.CreateOrderResponse;
 import api.service.AddToCartService;
 import api.service.CreateOrderService;
-import api.services.OrderService;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -16,7 +14,6 @@ import org.testng.Assert;
 import pages.CartPage;
 import pages.ConfirmPage;
 import utilities.AllureUtility;
-import utilities.ConfigReader;
 import utilities.CustomStringUtils;
 
 import java.util.List;
@@ -26,39 +23,29 @@ public class ApiSteps {
 
     private final AddToCartService addToCartService;
     private final CreateOrderService createOrderService;
-//    private final Product products=new Product();
-//List<Product> products =
-//        (List<Product>) context.get(ContextKeys.PRODUCTS);
 
-    TestContextManager context;
-//    CartService cartService;
-    CartPage cartPage;
-    OrderService orderService;
-    ConfirmPage confirmPage;
+    private final TestContextManager context;
 
     public ApiSteps(TestContextManager context) {
         this.context = context;
-//        this.cartService = context.getPageObjectManager().getCartService();
-        this.cartPage = context.getPageObjectManager().getCartPage();
-        this.orderService=context.getPageObjectManager().getOrderService();
-        this.confirmPage=context.getPageObjectManager().getConfirmPage();
         this.addToCartService= new AddToCartService(context);
         this.createOrderService=new CreateOrderService(context);
     }
 
 
     @Given("user adds product to cart using API")
-    public void userAddsProductToCartUsingAPI(DataTable dataTable) throws InterruptedException {
+    public void userAddsProductToCartUsingAPI(DataTable dataTable) {
         List<String> productNames = dataTable.asList(String.class);
+        Assert.assertFalse(productNames.isEmpty(), "At least one product is required");
         context.put("addedProducts", productNames);
 
-        // Add products to cart using API and validate response
-        for(String productName:productNames) {
-            context.put("",productName.trim());
-
-            addToCartService.addToCart(context.getUserId(), productName);
-
-            logger.info("Product added to cart successfully using API for product : {}", productName);
+        String userId = context.getUserId();
+        Assert.assertNotNull(userId, "User ID missing; API login must complete before adding products");
+        for (String productName : productNames) {
+            String normalizedProductName = productName.trim();
+            Assert.assertFalse(normalizedProductName.isEmpty(), "Product name must not be blank");
+            addToCartService.addToCart(userId, normalizedProductName);
+            logger.info("Product added to cart successfully using API for product : {}", normalizedProductName);
         }
 
     }
@@ -68,12 +55,12 @@ public class ApiSteps {
         //added products in cart
         List<String> addedProducts = CustomStringUtils.convertToStringList(context.get("addedProducts"));
 
-        //Order products using API and validate response
-        CreateOrderResponse response = orderService.createOrder(context.getToken(), addedProducts);
-        Assert.assertEquals(
-                response.getMessage(),
-                "Order Placed Successfully");
-
+        Assert.assertNotNull(addedProducts, "No products found in scenario context");
+        Assert.assertFalse(addedProducts.isEmpty(), "At least one product is required to place an order");
+        CreateOrderResponse response = createOrderService.createOrder("India", addedProducts);
+        Assert.assertEquals(response.message, "Order Placed Successfully",
+                "Unexpected create-order API response");
+        logger.info("Order placed successfully using API for products: {}", addedProducts);
     }
 
 //    @Given("user adds product to cart using API and validate the same product in UI")
@@ -126,6 +113,7 @@ public class ApiSteps {
     public void userAddsProductToCartUsingAPIAndValidateTheSameProductInUI(DataTable dataTable) throws InterruptedException {
         List<String> productNames = dataTable.asList(String.class);
         context.put("addedProducts", productNames);
+        CartPage cartPage = context.getPageObjectManager().getCartPage();
 
         // Add products to cart using API and validate response
         for(String productName:productNames) {
@@ -151,10 +139,12 @@ public class ApiSteps {
         //added products in cart
         List<String> addedProducts = CustomStringUtils.convertToStringList(context.get("addedProducts"));
 
-        createOrderService.createOrder("India","addedProducts");
-
+        CreateOrderResponse response = createOrderService.createOrder("India", addedProducts);
+        Assert.assertEquals(response.message, "Order Placed Successfully",
+                "Unexpected create-order API response");
 
         // Navigate to thank page
+        ConfirmPage confirmPage = context.getPageObjectManager().getConfirmPage();
         context.getDriver().navigate().to("https://rahulshettyacademy.com/client/#/dashboard/thanks");
         context.getDriver().navigate().refresh(); // To ensure latest cart data is fetched, can be replaced with better wait
         context.getCustomActions().waitForPageLoad();

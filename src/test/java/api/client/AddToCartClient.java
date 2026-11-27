@@ -18,6 +18,7 @@ public class AddToCartClient extends BaseApiClient {
             Response response = postJson(addToCartEndpoint(), request);
 
             validateSuccessfulResponse(response, "Add to Cart");
+            validateResponseSchema(response, "schemas/addtocart-schema.json", "Add to Cart");
 
             return response.as(AddToCartResponse.class);
 

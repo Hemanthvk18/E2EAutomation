@@ -13,6 +13,7 @@ import java.io.File;
 import java.util.Map;
 
 import static io.restassured.RestAssured.given;
+import static io.restassured.module.jsv.JsonSchemaValidator.matchesJsonSchemaInClasspath;
 
 //Common helpers for all API clients.
 
@@ -57,7 +58,8 @@ public abstract class BaseApiClient {
 
         return given()
                 .spec(RestAssuredConfigFactory.get(cfg.getUrl(), cfg.httpTimeout(), cfg.logonFailureOnly()))
-                .header("Authorization", "Bearer " + token)
+                .baseUri(baseUrl)
+                .header("Authorization", token)
                 .contentType("application/json")
                 .body(payload)
                 .post(path)
@@ -84,7 +86,7 @@ public abstract class BaseApiClient {
                         cfg.httpTimeout(),
                         cfg.logonFailureOnly()
                 ))
-                .header("Authorization", "Bearer " + AuthContext.getBearerToken());
+                .header("Authorization", AuthContext.getBearerToken());
 
         if (textParts != null) {
             textParts.forEach(spec::multiPart);
@@ -140,7 +142,21 @@ public abstract class BaseApiClient {
                             + response.asString());
 
         }
+    }
 
+    protected void validateResponseSchema(
+            Response response,
+            String schemaPath,
+            String operation) {
+        try {
+            response.then()
+                    .assertThat()
+                    .body(matchesJsonSchemaInClasspath(schemaPath));
+        } catch (AssertionError e) {
+            throw new AssertionError(
+                    operation + " response did not match schema '" + schemaPath + "': " + e.getMessage(),
+                    e);
+        }
     }
 
 }
