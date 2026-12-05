@@ -1,0 +1,4 @@
+Method: POST
+URI: https://rahulshettyacademy.com/api/ecom/auth/login
+HTTP status: 200
+Response time: 1089.55 ms
