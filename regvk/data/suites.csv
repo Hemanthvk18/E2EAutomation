@@ -1,0 +1,4 @@
+"Status","Start Time","Stop Time","Duration in ms","Parent Suite","Suite","Sub Suite","Test Class","Test Method","Name","Description"
+"passed","Sat Dec 05 16:57:28 UTC 2026","Sat Dec 05 16:57:32 UTC 2026","4490","","API Automation using RestAssured","","Validate Add To Cart","","Validate Add To Cart",""
+"passed","Sat Dec 05 16:57:28 UTC 2026","Sat Dec 05 16:57:41 UTC 2026","13471","","Validate Login Functionality","","User is logged in","","User is logged in",""
+"passed","Sat Dec 05 16:57:28 UTC 2026","Sat Dec 05 16:57:33 UTC 2026","5272","","API Automation using RestAssured","","Validate Place Order","","Validate Place Order",""
