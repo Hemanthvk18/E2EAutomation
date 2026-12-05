@@ -31,9 +31,18 @@ public class ParallelTestNgTestRunner extends AbstractTestNGCucumberTests {
 
     @BeforeSuite
     public void beforeSuite() throws Exception {
-        FileUtility.cleanUpFolder("allure-results");
+//        FileUtility.cleanUpFolder("allure-results");  //doc
 //        FileUtility.cleanUpFolder("target/allure-results");
-        System.out.println("Allure results cleaned...");
+
+        String allureResultsDir = System.getProperty(
+                "allure.results.directory",
+                "allure-results"
+        );
+
+        FileUtility.cleanUpFolder(allureResultsDir);
+
+        System.out.println("Allure results cleaned: " + allureResultsDir);
+//        System.out.println("Allure results cleaned...");   //doc
     }
 }
 

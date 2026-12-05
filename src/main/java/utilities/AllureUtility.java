@@ -76,9 +76,19 @@ public class AllureUtility {
         // Persist fresh history for the NEXT run
 
         try {
+//            FileUtility.copyDir(          //doc
+//                    tempMulti.resolve("history"),
+//                    Paths.get(".last-history", "history")
+//            );
+
+            String historyDirectory = System.getProperty(
+                    "allure.history.directory",
+                    ".last-history"
+            );
+
             FileUtility.copyDir(
                     tempMulti.resolve("history"),
-                    Paths.get(".last-history", "history")
+                    Paths.get(historyDirectory, "history")
             );
             logger.info("Persisted history to {}", Paths.get(".last-history", "history").toAbsolutePath());
 

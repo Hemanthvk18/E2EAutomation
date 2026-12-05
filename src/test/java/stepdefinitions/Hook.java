@@ -1,9 +1,14 @@
 package stepdefinitions;
 
-import api.client.AuthApiClient;
-import api.payloads.request.LoginRequest;
-import api.payloads.response.LoginResponse;
-import api.utils.ApiLoginUtil;
+//import api.client.LoginClient;
+//import api.payloads.request.LoginRequest;
+//import api.payloads.response.LoginResponse;
+
+import api.client.LoginClient;
+import api.model.request.LoginRequest;
+import api.model.response.LoginResponse;
+import api.service.LoginService;
+import auth.AuthContext;
 import io.cucumber.java.*;
 import io.qameta.allure.Allure;
 import managers.DriverManager;
@@ -39,12 +44,14 @@ public class Hook {
     private TestContextManager context;
     private DriverManager driverManager;
     private PageObjectManager pageObjectManager;
+    private final LoginService loginService;
 
     public Hook(TestContextManager context, DriverManager driverManager, PageObjectManager pageObjectManager)
             throws Exception {
         this.context = context;
         this.driverManager = driverManager;
         this.pageObjectManager = pageObjectManager;
+        this.loginService = new LoginService(context);
 
     }
 
@@ -55,9 +62,26 @@ public class Hook {
         userPoolManager = new UserPoolManager(ConfigReader.getConfigReader());
         // Initialize capability mapper (maps tags to categories)
         capabilityMapper = new UserCapabilityMapper(ConfigReader.getConfigReader());
-        String timestamp = new SimpleDateFormat("MMM-dd-yyyy-HH_mm").format(new Date());
-        String baseDir = "allure-reports";
-        allureReportDirectory = baseDir + "/allure-report-" + timestamp;
+//        String timestamp = new SimpleDateFormat("MMM-dd-yyyy-HH_mm").format(new Date());  //doc
+//        String baseDir = "allure-reports";  //doc
+//        allureReportDirectory = baseDir + "/allure-report-" + timestamp;  //doc
+
+        String baseDir = System.getProperty(
+                "allure.report.directory",
+                "allure-reports"
+        );
+
+        boolean dockerExecution = System.getProperty(
+                "allure.report.directory"
+        ) != null;
+
+        if (dockerExecution) {
+            allureReportDirectory = baseDir + "/latest";
+        } else {
+            String timestamp = new SimpleDateFormat("MMM-dd-yyyy-HH_mm").format(new Date());
+            allureReportDirectory = baseDir + "/allure-report-" + timestamp;
+        }
+
         java.nio.file.Files.createDirectories(java.nio.file.Paths.get(baseDir));
         java.nio.file.Files.createDirectories(java.nio.file.Paths.get("logs"));
     }
@@ -66,16 +90,38 @@ public class Hook {
     @AfterAll()
     public static void after_all() {
         try {
+
+            String allureResultsDir = System.getProperty(
+                    "allure.results.directory",
+                    "allure-results"
+            );
+
+            String allureHistoryDir = System.getProperty(
+                    "allure.history.directory",
+                    ".last-history"
+            );
+
             FileUtility.copyDir(
-                    Paths.get(".last-history", "history"),
-                    Paths.get("allure-results", "history")
+//                    Paths.get(".last-history", "history"), //doc
+//                    Paths.get("allure-results", "history") //doc
+
+                    Paths.get(allureHistoryDir, "history"),
+                    Paths.get(allureResultsDir, "history")
             );
             String monthAndDay = new SimpleDateFormat("MMM-dd").format(new Date());
-            String filename = "eTool Automation Test Report" + monthAndDay + ".html";
-            String reportTitle = "eTool Cucumber Automation Report";
-            AllureUtility.generateAllureReport(allureReportDirectory, "allure-results", reportTitle, filename,
+//            String filename = "E2E Automation Test Report" + monthAndDay + ".html"; //doc
+            String filename = System.getProperty("allure.report.directory") != null
+                    ? null
+                    : "E2E Automation Test Report" + monthAndDay + ".html";
+            String reportTitle = "E2E Cucumber Automation Report";
+            AllureUtility.generateAllureReport(allureReportDirectory,
+//                    "allure-results",  // doc
+                    System.getProperty("allure.results.directory", "allure-results"),
+                    reportTitle,
+                    filename,
                     ConfigReader.getConfigReader().getProperty("browser"),
-                    ConfigReader.getConfigReader().getProperty("url"));
+                    ConfigReader.getConfigReader().getProperty("url")
+            );
 
         } catch (IOException | InterruptedException e) {
             e.printStackTrace();
@@ -86,6 +132,7 @@ public class Hook {
     @Before(order = 1)
     public void beforeScenario(Scenario scenario) throws Exception {
 
+        boolean apiOnly = scenario.getSourceTagNames().contains("@module:API");
 
         // Step 1: Determine test needs from @tags
         Set<String> capabilities = determineCapabilities(scenario);
@@ -115,35 +162,40 @@ public class Hook {
         logger.info("Starting Scenario: {}", scenario.getName());
         logger.info("Module for this scenario: {}", moduleFromTag);
         logger.info("-----------------------------------------------------------");
-        logger.info(" Initializing WebDriver for scenario: {}", scenario.getName());
         logger.info("Acquired {} user: {} for scenario: {}", category, userKey, scenario.getName());
 
-        // Step 5: Initialize WebDriver (browser)
-        try {
-            logger.info("About to initialize WebDriver for scenario: {}", scenario.getName());
-            driver = driverManager.initializeDriver();
-            logger.info("{} Driver = {}", scenario.getName(), driver.hashCode());
-            logger.info("WebDriver initialized successfully");
-        } catch (Exception ex) {
-            logger.error("CRITICAL: WebDriver initialization failed for scenario: {}. Error: {}",
-                    scenario.getName(), ex.getMessage(), ex);
-            throw ex;
+        if (!apiOnly) {
+            logger.info("Initializing WebDriver for scenario: {}", scenario.getName());
+            try {
+                logger.info("About to initialize WebDriver for scenario: {}", scenario.getName());
+                driver = driverManager.initializeDriver();
+                logger.info("{} Driver = {}", scenario.getName(), driver.hashCode());
+                logger.info("WebDriver initialized successfully");
+            } catch (Exception ex) {
+                logger.error("CRITICAL: WebDriver initialization failed for scenario: {}. Error: {}",
+                        scenario.getName(), ex.getMessage(), ex);
+                throw ex;
+            }
+
+            context.setDriver(driver);
+            context.setPageObjectManager(pageObjectManager);
+            context.setWebdriverWait(new WebDriverWait(driver, context.getCurrentTimeout()));
+            context.setCustomWait(new CustomWait(driver, context));
+            context.setCustomActions(
+                    new CustomWebElementActions(driver, context.getCustomWait(), context.getWebdriverWait()));
+            context.setNetworkCaptureUtil(new NetworkCaptureUtil(driver));
+            context.getNetworkCaptureUtil().startCapturing();
+        } else {
+            logger.info("API-only scenario; skipping WebDriver and browser network setup");
         }
-        // Step 6: Setup context with all tools
-        context.setDriver(driver);
-        context.setPageObjectManager(pageObjectManager);
-        context.setWebdriverWait(new WebDriverWait(driver, context.getCurrentTimeout()));
-        context.setCustomWait(new CustomWait(driver, context));
-        context.setCustomActions(
-                new CustomWebElementActions(driver, context.getCustomWait(), context.getWebdriverWait()));
-        context.setNetworkCaptureUtil(new NetworkCaptureUtil(driver));
-        context.getNetworkCaptureUtil().startCapturing();
 
         // Step 7: Navigate to URL and perform login based on tags
         if (scenario.getSourceTagNames().contains("@APILogin")) {
             logger.info("Performing API Login for scenario: {}", scenario.getName());
             performApiLogin(userKey, category);
 
+        } else if (apiOnly) {
+            throw new IllegalStateException("API-only scenarios must include the @APILogin tag");
         } else {
             // Navigate to login page only for UI login
             driver.get(url);
@@ -200,31 +252,30 @@ public class Hook {
         String email = config.getEmail(userKey);
         String password = config.getPass(userKey);
 
+        ThreadContext.put("testUser", email);
+
         validateCredentials(userKey, email, password);
         AllureUtility.addSubStepForData("User ID Data", "User ID", email);
 
-        // Create Request POJO (Java object)
-        LoginRequest request = new LoginRequest();
-        request.setUserEmail(email);
-        request.setUserPassword(password);
-
         // Call API Client
-        AuthApiClient authApiClient = new AuthApiClient();
-        LoginResponse response = authApiClient.login(request);  // passing login request java object and getting response as java object (SERIALIZATION + DESERIALIZATION)
+        LoginResponse response = loginService.loginToApplication(email, password);
 
         // Extract token from POJO response
-        String token = response.getToken();
-        String userId = response.getUserId();
-        String message = response.getMessage();
+        String token = response.token;
+        String userId = response.userId;
+        String message = response.message;
+
+        AuthContext.setBearerToken(token);
 
         // Store in context (parallel safe)
-        context.setToken(token);
-        context.setUserId(userId);
+//        context.setToken(token);
+//        context.setUserId(userId);
         logger.info("Token generated successfully");
-        logger.info("Login Message: {}",message);
+        logger.info("Login Message: {}", message);
 
-        // Inject token into browser
-        injectTokenAndNavigate(token);
+        if (driver != null) {
+            injectTokenAndNavigate(token);
+        }
 
     }
 
@@ -253,6 +304,9 @@ public class Hook {
         ConfigReader config = ConfigReader.getConfigReader();
         String email = config.getEmail(userKey);
         String password = config.getPass(userKey);
+
+        ThreadContext.put("testUser", email);
+
 
         validateCredentials(userKey, email, password);
         AllureUtility.addSubStepForData("User ID Data", "User ID", email);
@@ -288,28 +342,32 @@ public class Hook {
             logger.error("Failed to capture screenshot for scenario: {}, Exception message: {}", scenario.getName(), e.getMessage());
         } finally {
             context.resetData();
-            Allure.addAttachment(context.getCustomActions().getUrl(), new ByteArrayInputStream(
-                    ((TakesScreenshot) context.getDriver()).getScreenshotAs(OutputType.BYTES)));
+            if (context.getDriver() != null) {
+                try {
+                    Allure.addAttachment(context.getCustomActions().getUrl(), new ByteArrayInputStream(
+                            ((TakesScreenshot) context.getDriver()).getScreenshotAs(OutputType.BYTES)));
+                } catch (Exception e) {
+                    logger.error("Failed to attach scenario screenshot: {}", e.getMessage(), e);
+                }
+            }
 
             if (context.getUserKey() != null && context.getUserCategory() != null) {
                 // Release user back to pool for other tests
                 userPoolManager.releaseUser(context.getUserCategory(), context.getUserKey());
                 logger.info("Released {} user: {}", context.getUserCategory(), context.getUserKey());
-
-                // Close browser
-                if (context.getDriver() != null) {
-                    logger.info("Closing WebDriver after scenario execution.");
-                    context.getDriver().quit();
-                }
-
-                ThreadContext.clearAll();
-                // Stop network capture
-                context.getNetworkCaptureUtil().stop();
-                // Cleanup temp files
-                FileUtility.cleanUpFolder(FileConstants.DOWNLOAD_DIRECTORY);
-
-
             }
+
+            if (context.getDriver() != null) {
+                logger.info("Closing WebDriver after scenario execution.");
+                context.getDriver().quit();
+            }
+            ThreadContext.clearAll();
+            AuthContext.clearAll();
+            if (context.getNetworkCaptureUtil() != null) {
+                context.getNetworkCaptureUtil().stop();
+            }
+            FileUtility.cleanUpFolder(FileConstants.DOWNLOAD_DIRECTORY);
+
         }
     }
 }

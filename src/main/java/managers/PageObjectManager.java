@@ -1,7 +1,5 @@
 package managers;
 
-import api.services.CartService;
-import api.services.OrderService;
 import pages.*;
 
 public class PageObjectManager {
@@ -11,8 +9,8 @@ public class PageObjectManager {
     private CartPage cartPage;
     private PaymentPage paymentPage;
     private ConfirmPage confirmPage;
-    private CartService CartService;
-    private OrderService orderService;
+//    private CartService CartService;
+//    private OrderService orderService;
 
     //private constructor to prevent direct instantiation
     public PageObjectManager(TestContextManager context) {
@@ -38,12 +36,12 @@ public class PageObjectManager {
     public ConfirmPage getConfirmPage() {
         return (confirmPage == null) ? confirmPage = new ConfirmPage(context) : confirmPage;
     }
-    public CartService getCartService() {
-        return (CartService == null) ? CartService = new CartService() : CartService;
-    }
-    public OrderService getOrderService() {
-        return (orderService == null) ? orderService = new OrderService() : orderService;
-    }
+//    public CartService getCartService() {
+//        return (CartService == null) ? CartService = new CartService() : CartService;
+//    }
+//    public OrderService getOrderService() {
+//        return (orderService == null) ? orderService = new OrderService() : orderService;
+//    }
 
 
 }

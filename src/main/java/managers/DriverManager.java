@@ -135,9 +135,12 @@ public class DriverManager {
                     logger.info("  3. Cache it locally for future runs");
                     
                     // Force WebDriverManager to check for new version
-                    WebDriverManager.chromedriver()
-                            .clearDriverCache()  // Clear old cache if any
-                            .setup();            // Download and setup
+                    // commented for Docker implementation
+//                    WebDriverManager.chromedriver()
+//                            .clearDriverCache()  // Clear old cache if any
+//                            .setup();            // Download and setup
+
+                    WebDriverManager.chromedriver().setup();
                     
                     logger.info("✅ WebDriverManager setup completed successfully");
                     logger.info("ChromeDriver has been downloaded and configured");
@@ -182,8 +185,10 @@ public class DriverManager {
             case "firefox":
                 try {
                     logger.info("Setting up FirefoxDriver using WebDriverManager...");
+//                    WebDriverManager.firefoxdriver()
+//                            .clearDriverCache()
+//                            .setup();
                     WebDriverManager.firefoxdriver()
-                            .clearDriverCache()
                             .setup();
                     logger.info("✅ WebDriverManager setup completed successfully");
                     
@@ -209,8 +214,11 @@ public class DriverManager {
             case "edge":
                 try {
                     logger.info("Setting up EdgeDriver using WebDriverManager...");
+//                    WebDriverManager.edgedriver()
+//                            .clearDriverCache()
+//                            .setup();
+
                     WebDriverManager.edgedriver()
-                            .clearDriverCache()
                             .setup();
                     logger.info("✅ WebDriverManager setup completed successfully");
                     

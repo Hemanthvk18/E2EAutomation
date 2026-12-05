@@ -43,4 +43,10 @@ public class FileConstants {
     public static final String AGGRID_EXPECTED_COLUMN_NAMES = PROJECT_ROOT
             .resolve(Paths.get("src", "test", "resources", "data-validation", "AGGridExpectedColumnNames.xlsx"))
             .toString();
+
+    public static final String API_DATA = PROJECT_ROOT
+            .resolve(Paths.get("src", "test", "resources", "test-data", "apiData.json"))
+            .toString();
+
+
 }

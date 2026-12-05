@@ -1,0 +1,29 @@
+
+name: Docker Automation Execution
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Checkout source code / Downloads your repository onto the runner
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # 2. Verify Docker / Checks Docker & Compose availability
+      - name: Verify Docker
+        run: |
+          docker --version
+          docker compose version
+
+      # 3. Build Docker image / Builds your existing Dockerfile into an image
+      - name: Build Docker image
+        run: |
+          docker build -t qa-automation:phase1 .
+          

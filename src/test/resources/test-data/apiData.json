@@ -1,0 +1,19 @@
+{
+  "productName": {
+    "ADIDAS ORIGINAL": {
+      "id": "6960eae1c941646b7a8b3ed3",
+      "productName": "ADIDAS ORIGINAL",
+      "productPrice": 11500
+    },
+    "ZARA COAT 3": {
+      "id": "6960eac0c941646b7a8b3e68",
+      "productName": "ZARA COAT 3",
+      "productPrice": 11500
+    },
+    "iphone 13 pro": {
+      "id": "6960ea76c941646b7a8b3dd5",
+      "productName": "iphone 13 pro",
+      "productPrice": 55000
+    }
+  }
+}
