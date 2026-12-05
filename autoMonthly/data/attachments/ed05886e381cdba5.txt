@@ -1,0 +1,4 @@
+Method: POST
+URI: https://rahulshettyacademy.com/api/ecom/order/create-order
+HTTP status: 201
+Response time: 770.73 ms

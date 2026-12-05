@@ -1,0 +1,4 @@
+Method: POST
+URI: https://rahulshettyacademy.com/api/ecom/user/add-to-cart
+HTTP status: 200
+Response time: 770.88 ms
