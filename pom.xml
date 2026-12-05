@@ -67,8 +67,21 @@
                         </includes>
 
                         <!-- Parallel execution configuration (Number of thread to run) -->
-                        <parallel>methods</parallel>
-                        <threadCount>3</threadCount>
+<!--                        <parallel>methods</parallel>-->
+<!--                        <threadCount>3</threadCount>-->
+<!--                        <reuseForks>true</reuseForks>-->
+
+
+<!--                        above is replaced by below code -->
+
+                        <!-- Configure Cucumber DataProvider parallel workers -->
+                        <properties>
+                            <property>
+                                <name>dataproviderthreadcount</name>
+                                <value>3</value>
+                            </property>
+                        </properties>
+
                         <reuseForks>true</reuseForks>
 
                         <!-- JVM arguments for test execution -->

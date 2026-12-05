@@ -1,5 +1,6 @@
 package api.https;
 
+import io.qameta.allure.Allure;
 import io.restassured.filter.Filter;
 import io.restassured.filter.FilterContext;
 import io.restassured.response.Response;
@@ -7,6 +8,8 @@ import io.restassured.specification.FilterableRequestSpecification;
 import io.restassured.specification.FilterableResponseSpecification;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.util.Locale;
 
 public class ApiLoggingFilter implements Filter {
     private static final Logger logger = LoggerFactory.getLogger(ApiLoggingFilter.class);
@@ -23,7 +26,10 @@ public class ApiLoggingFilter implements Filter {
 
         try {
             Response response = context.next(request, responseSpecification);
-            long elapsedMs = (System.nanoTime() - startTime) / 1_000_000;
+            long elapsedNanos = System.nanoTime() - startTime;
+            long elapsedMs = elapsedNanos / 1_000_000;
+            attachResponseTime(method, uri, elapsedNanos,
+                    "HTTP status: " + response.statusCode());
 
             if (response.statusCode() >= 400) {
                 logger.warn("API response received | method={} uri={} status={} durationMs={}",
@@ -34,10 +40,30 @@ public class ApiLoggingFilter implements Filter {
             }
             return response;
         } catch (RuntimeException e) {
-            long elapsedMs = (System.nanoTime() - startTime) / 1_000_000;
+            long elapsedNanos = System.nanoTime() - startTime;
+            long elapsedMs = elapsedNanos / 1_000_000;
+            attachResponseTime(method, uri, elapsedNanos,
+                    "Request failed before receiving a response: " + e.getClass().getSimpleName());
             logger.error("API request failed before receiving a response | method={} uri={} durationMs={} cause={}",
                     method, uri, elapsedMs, e.getClass().getSimpleName());
             throw e;
+        }
+    }
+
+    private static void attachResponseTime(String method, String uri, long elapsedNanos, String result) {
+        String elapsed = String.format(Locale.ROOT, "%.2f ms", elapsedNanos / 1_000_000.0);
+        try {
+            Allure.addAttachment(
+                    "API response time | " + method + " " + uri + " | " + elapsed,
+                    "text/plain",
+                    "Method: " + method + "\n"
+                            + "URI: " + uri + "\n"
+                            + result + "\n"
+                            + "Response time: " + elapsed
+            );
+        } catch (RuntimeException e) {
+            logger.warn("Could not attach API response time to Allure | method={} uri={} cause={}",
+                    method, uri, e.getClass().getSimpleName(), e);
         }
     }
 }
