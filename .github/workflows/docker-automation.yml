@@ -53,6 +53,13 @@ jobs:
 
           echo "Environment file created successfully"
           
+
+      # 5. Execute Selenium tests using Docker Compose
+      - name: Run automation tests
+        run: |
+          docker compose run --rm qa-automation
+    
+          
           
           
           
