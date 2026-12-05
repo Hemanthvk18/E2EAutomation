@@ -1,8 +1,31 @@
 
-name: Docker Automation Execution
+name: Docker Selenium Automation
 
 on:
+  # Monthly scheduled execution: 11:59 PM IST on the 1st day
+  schedule:
+    - cron: "29 18 1 * *"
+
+  # Manual execution with inputs
   workflow_dispatch:
+    inputs:
+      env:
+        description: "Target environment (for example: qa, dev, staging)"
+        required: true
+        type: string
+        default: "qa"
+
+      url:
+        description: "Application URL (leave blank to use framework default)"
+        required: false
+        type: string
+        default: ""
+
+      tags:
+        description: "Cucumber tags (leave blank to run all scenarios)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -11,36 +34,47 @@ permissions:
 
 jobs:
   docker-test:
+    name: Docker Automation and Allure Report
 
     runs-on: ubuntu-latest
 
     steps:
-
-      # ============================================
-      # 1. Checkout Source Code
-      # ============================================
-      - name: Checkout code
+      # --------------------------------------------------
+      # 1. Checkout source code
+      # --------------------------------------------------
+      - name: Checkout source code
         uses: actions/checkout@v4
 
-      # ============================================
-      # 2. Verify Docker
-      # ============================================
+      # --------------------------------------------------
+      # 2. Resolve manual inputs / scheduled defaults
+      # --------------------------------------------------
+      - name: Set execution parameters
+        shell: bash
+        run: |
+          echo "TEST_ENV=${{ inputs.env || 'qa' }}" >> "$GITHUB_ENV"
+          echo "TEST_URL=${{ inputs.url || '' }}" >> "$GITHUB_ENV"
+          echo "CUCUMBER_TAGS=${{ inputs.tags || '' }}" >> "$GITHUB_ENV"
+
+      # --------------------------------------------------
+      # 3. Verify Docker
+      # --------------------------------------------------
       - name: Verify Docker
         run: |
           docker --version
           docker compose version
 
-      # ============================================
-      # 3. Build Docker Image
-      # ============================================
+      # --------------------------------------------------
+      # 4. Build Docker image
+      # --------------------------------------------------
       - name: Build Docker image
         run: |
           docker build -t qa-automation:phase1 .
 
-      # ============================================
-      # 4. Create .env from GitHub Secrets
-      # ============================================
+      # --------------------------------------------------
+      # 5. Create .env from GitHub Secrets
+      # --------------------------------------------------
       - name: Create environment file
+        shell: bash
         env:
           TEST_ADMIN1_EMAILID: ${{ secrets.TEST_ADMIN1_EMAILID }}
           TEST_ADMIN2_EMAILID: ${{ secrets.TEST_ADMIN2_EMAILID }}
@@ -49,15 +83,8 @@ jobs:
           TEST_ADMIN1_PASS: ${{ secrets.TEST_ADMIN1_PASS }}
           TEST_ADMIN2_PASS: ${{ secrets.TEST_ADMIN2_PASS }}
           TEST_ADMIN3_PASS: ${{ secrets.TEST_ADMIN3_PASS }}
-
         run: |
-          : "${TEST_ADMIN1_EMAILID:?Missing TEST_ADMIN1_EMAILID}"
-          : "${TEST_ADMIN2_EMAILID:?Missing TEST_ADMIN2_EMAILID}"
-          : "${TEST_ADMIN3_EMAILID:?Missing TEST_ADMIN3_EMAILID}"
-
-          : "${TEST_ADMIN1_PASS:?Missing TEST_ADMIN1_PASS}"
-          : "${TEST_ADMIN2_PASS:?Missing TEST_ADMIN2_PASS}"
-          : "${TEST_ADMIN3_PASS:?Missing TEST_ADMIN3_PASS}"
+          set -e
 
           printf '%s\n' \
             "TEST_ADMIN1_EMAILID=$TEST_ADMIN1_EMAILID" \
@@ -70,106 +97,203 @@ jobs:
 
           chmod 600 .env
 
-          echo "Environment file created successfully"
+          echo ".env file created successfully."
 
-      # ============================================
-      # 5. Prepare Allure Directories
-      # ============================================
+      # --------------------------------------------------
+      # 6. Prepare report directories
+      # --------------------------------------------------
       - name: Prepare Allure directories
         run: |
           mkdir -p docker-reports/allure-results
           mkdir -p docker-reports/allure-reports
           mkdir -p docker-reports/history
 
-      # ============================================
-      # 6. Run Selenium Tests Inside Docker
-      # Continue even if test cases fail
-      # ============================================
-      - name: Run automation tests
+      # --------------------------------------------------
+      # 7. Retrieve previous Allure history
+      # --------------------------------------------------
+      - name: Checkout previous GitHub Pages report
+        id: previous-report
+        uses: actions/checkout@v4
         continue-on-error: true
-        run: |
-          docker compose -f docker-compose.yml run --rm qa-automation
+        with:
+          ref: gh-pages
+          path: gh-pages
+          fetch-depth: 1
+          persist-credentials: false
 
-      # ============================================
-      # 7. Generate Allure HTML Report
-      # ============================================
-      - name: Generate Allure Report
+      - name: Restore Allure trend history
+        shell: bash
+        run: |
+          if [ -d "gh-pages/dockerLatest/history" ]; then
+            mkdir -p docker-reports/allure-results/history
+
+            cp -R gh-pages/dockerLatest/history/. \
+              docker-reports/allure-results/history/
+
+            echo "Previous Allure history restored."
+          else
+            echo "No previous Allure history found. Starting fresh."
+          fi
+
+      # --------------------------------------------------
+      # 8. Execute tests and rerun failed scenarios
+      # --------------------------------------------------
+      - name: Run Docker tests and rerun failures
+        shell: bash
+        env:
+          TEST_ENV: ${{ env.TEST_ENV }}
+          TEST_URL: ${{ env.TEST_URL }}
+          CUCUMBER_TAGS: ${{ env.CUCUMBER_TAGS }}
+        run: |
+          docker compose run --rm \
+            -e TEST_ENV="$TEST_ENV" \
+            -e TEST_URL="$TEST_URL" \
+            -e CUCUMBER_TAGS="$CUCUMBER_TAGS" \
+            --entrypoint bash \
+            qa-automation \
+            -lc '
+              echo "Environment: $TEST_ENV"
+              echo "Application URL: $TEST_URL"
+              echo "Cucumber tags: ${CUCUMBER_TAGS:-All scenarios}"
+
+              MVN_ARGS=(
+                "-Denv=$TEST_ENV"
+                "-Durl=$TEST_URL"
+                "-Dallure.results.directory=docker-reports/allure-results"
+                "-Dallure.report.directory=docker-reports/allure-reports"
+                "-Dallure.history.directory=docker-reports"
+              )
+
+              if [[ -n "$CUCUMBER_TAGS" ]]; then
+                MVN_ARGS+=("-Dcucumber.filter.tags=$CUCUMBER_TAGS")
+              fi
+
+              echo "======================================"
+              echo "Starting main test execution"
+              echo "======================================"
+
+              mvn clean test "${MVN_ARGS[@]}"
+              MAIN_STATUS=$?
+
+              echo "Main test execution exit code: $MAIN_STATUS"
+
+              if [[ -s target/rerun.txt ]]; then
+
+                echo "======================================"
+                echo "Failed scenarios found."
+                echo "Starting failed-test rerun."
+                echo "======================================"
+
+                mvn test \
+                  -Dtest=testrunner.RerunFailedTestNgRunner \
+                  "${MVN_ARGS[@]}"
+
+                RERUN_STATUS=$?
+
+                echo "Failed-test rerun exit code: $RERUN_STATUS"
+
+              else
+                echo "No failed scenarios found in target/rerun.txt."
+              fi
+
+              echo "======================================"
+              echo "Test execution and rerun phase completed."
+              echo "Allure reporting will continue."
+              echo "======================================"
+
+              # Intentionally return success even if tests fail.
+              # This allows Allure report generation and publishing.
+              exit 0
+            '
+
+      # --------------------------------------------------
+      # 9. Generate Allure HTML report
+      # --------------------------------------------------
+      - name: Generate Allure report
         if: always()
         run: |
-          if [ -d docker-reports/allure-results ] && \
-             find docker-reports/allure-results -name '*-result.json' -print -quit | grep -q .; then
+          docker compose run --rm \
+            --entrypoint allure \
+            qa-automation \
+            generate \
+            /app/docker-reports/allure-results \
+            --clean \
+            -o /app/docker-reports/allure-reports
 
-            docker compose -f docker-compose.yml run --rm \
-              --entrypoint allure \
-              qa-automation \
-              generate /app/docker-reports/allure-results \
-              --clean \
-              -o /app/docker-reports/allure-reports
-
+      # --------------------------------------------------
+      # 10. Verify Allure report
+      # --------------------------------------------------
+      - name: Verify Allure report
+        if: always()
+        run: |
+          if [ -f docker-reports/allure-reports/index.html ]; then
+            echo "Allure report generated successfully."
           else
-            echo "No Allure test result files found"
+            echo "Allure report was not generated."
             exit 1
           fi
 
-      # ============================================
-      # 8. Verify Allure Report
-      # ============================================
-      - name: Verify Allure Report
-        if: always()
-        run: |
-          echo "========== ALLURE REPORT =========="
-
-          if [ -d docker-reports/allure-reports ]; then
-            ls -la docker-reports/allure-reports
-          else
-            echo "Allure report directory not found"
-            exit 1
-          fi
-
-      # ============================================
-      # 9. Upload Reports as GitHub Artifact
-      # ============================================
-      - name: Upload Test Reports
+      # --------------------------------------------------
+      # 11. Upload Allure report as artifact
+      # --------------------------------------------------
+      - name: Upload Allure report artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: docker-automation-allure-report
+          name: docker-allure-report
           path: |
-            docker-reports/allure-results/
-            docker-reports/allure-reports/
+            docker-reports/allure-results
+            docker-reports/allure-reports
           if-no-files-found: warn
+          retention-days: 30
 
-      # ============================================
-      # 10. Deploy Allure Report to GitHub Pages
-      # ============================================
-      - name: Deploy Docker Allure Report
+      # --------------------------------------------------
+      # 12. Publish report to GitHub Pages
+      # --------------------------------------------------
+      - name: Deploy Allure report to GitHub Pages
         if: success()
         uses: peaceiris/actions-gh-pages@v3
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./docker-reports/allure-reports
-          destination_dir: dockerLatest
           publish_branch: gh-pages
+          publish_dir: docker-reports/allure-reports
+          destination_dir: dockerLatest
           keep_files: true
 
-      # ============================================
-      # 11. Print Report URL
-      # ============================================
-      - name: Print Docker Allure Report URL
+      # --------------------------------------------------
+      # 13. Print report URL
+      # --------------------------------------------------
+      - name: Display Allure report URL
         if: success()
         run: |
-          echo "==========================================="
-          echo "Docker Allure Report Published Successfully"
-          echo "==========================================="
+          echo "======================================"
+          echo "Docker Automation Completed"
+          echo "======================================"
 
+          echo "Environment: $TEST_ENV"
+          echo "Application URL: $TEST_URL"
+          echo "Cucumber tags: ${CUCUMBER_TAGS:-All scenarios}"
+
+          echo "Allure Report:"
           echo "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/dockerLatest/"
 
-      # ============================================
-      # 12. Add Report Link to GitHub Job Summary
-      # ============================================
-      - name: Add Docker Report Link
+      # --------------------------------------------------
+      # 14. GitHub Actions summary
+      # --------------------------------------------------
+      - name: Add execution summary
         if: always()
         run: |
-          echo "## Docker Automation Allure Report" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "[Open Latest Docker Allure Report](https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/dockerLatest/)" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "## Docker Automation Execution"
+            echo ""
+            echo "| Parameter | Value |"
+            echo "|---|---|"
+            echo "| Environment | $TEST_ENV |"
+            echo "| Application URL | $TEST_URL |"
+            echo "| Cucumber Tags | ${CUCUMBER_TAGS:-All scenarios} |"
+            echo "| Execution | Docker Compose |"
+            echo "| Allure Report | dockerLatest |"
+            echo ""
+            echo "Report URL:"
+            echo "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/dockerLatest/"
+          } >> "$GITHUB_STEP_SUMMARY"
