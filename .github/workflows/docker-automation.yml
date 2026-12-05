@@ -55,9 +55,20 @@ jobs:
           
 
       # 5. Execute Selenium tests using Docker Compose
+#      - name: Run automation tests
+#        run: |
+#          docker compose run --rm qa-automation
+
+      - name: Verify Docker Compose configuration
+        run: |
+          pwd
+          ls -la
+          docker compose -f ./docker-compose.yml config
+
+      # 5. Execute Selenium tests using Docker Compose
       - name: Run automation tests
         run: |
-          docker compose run --rm qa-automation
+          docker compose -f ./docker-compose.yml run --rm qa-automation   
     
           
           
