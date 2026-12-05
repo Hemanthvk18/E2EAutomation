@@ -27,3 +27,30 @@ jobs:
         run: |
           docker build -t qa-automation:phase1 .
           
+
+      # 4. Create .env file from GitHub Secrets
+      - name: Create environment file
+        env:
+          TEST_ADMIN1_EMAILID: ${{ secrets.TEST_ADMIN1_EMAILID }}
+          TEST_ADMIN2_EMAILID: ${{ secrets.TEST_ADMIN2_EMAILID }}
+          TEST_ADMIN3_EMAILID: ${{ secrets.TEST_ADMIN3_EMAILID }}
+
+          TEST_ADMIN1_PASS: ${{ secrets.TEST_ADMIN1_PASS }}
+          TEST_ADMIN2_PASS: ${{ secrets.TEST_ADMIN2_PASS }}
+          TEST_ADMIN3_PASS: ${{ secrets.TEST_ADMIN3_PASS }}
+
+        run: |
+          printf '%s\n' \
+            "TEST_ADMIN1_EMAILID=$TEST_ADMIN1_EMAILID" \
+            "TEST_ADMIN2_EMAILID=$TEST_ADMIN2_EMAILID" \
+            "TEST_ADMIN3_EMAILID=$TEST_ADMIN3_EMAILID" \
+            "TEST_ADMIN1_PASS=$TEST_ADMIN1_PASS" \
+            "TEST_ADMIN2_PASS=$TEST_ADMIN2_PASS" \
+            "TEST_ADMIN3_PASS=$TEST_ADMIN3_PASS" \
+            > .env
+
+          chmod 600 .env
+
+          echo "Environment file created successfully"
+          
+      
