@@ -69,6 +69,8 @@ jobs:
       - name: Run automation tests
         run: |
           docker compose -f ./docker-compose.yml run --rm qa-automation   
+          
+          
     
           
           
