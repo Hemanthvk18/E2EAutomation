@@ -64,3 +64,9 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+### Credentials ###
+.env
+
+### docker reports ###
+docker-reports/
