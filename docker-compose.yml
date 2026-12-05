@@ -1,31 +1,84 @@
 
-services:
-  qa-automation:
+name: Docker Automation Execution
 
-    # Use the existing Docker image
-    image: qa-automation:phase1
+on:
+  workflow_dispatch:
 
-    # Container name
-    container_name: qa-automation-compose
+permissions:
+  contents: read
 
-    # Environment variables from .env
-    env_file:
-      - .env
+jobs:
+  docker-test:
+    runs-on: ubuntu-latest
 
-    # Chrome shared memory
-    shm_size: "2gb"
+    steps:
+      # 1. Checkout source code / Downloads your repository onto the runner
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-    # Persistent report folders
-    volumes:
-      - ./docker-reports/allure-results:/app/docker-reports/allure-results
-      - ./docker-reports/allure-reports:/app/docker-reports/allure-reports
-      - ./docker-reports/history:/app/docker-reports/history
+      # 2. Verify Docker / Checks Docker & Compose availability
+      - name: Verify Docker
+        run: |
+          docker --version
+          docker compose version
 
-    # Maven execution with Docker-specific reporting paths
-    command:
-      - mvn
-      - clean
-      - test
-      - -Dallure.results.directory=docker-reports/allure-results
-      - -Dallure.report.directory=docker-reports/allure-reports
-      - -Dallure.history.directory=docker-reports
+      # 3. Build Docker image / Builds your existing Dockerfile into an image
+      - name: Build Docker image
+        run: |
+          docker build -t qa-automation:phase1 .
+          
+
+      # 4. Create .env file from GitHub Secrets
+      - name: Create environment file
+        env:
+          TEST_ADMIN1_EMAILID: ${{ secrets.TEST_ADMIN1_EMAILID }}
+          TEST_ADMIN2_EMAILID: ${{ secrets.TEST_ADMIN2_EMAILID }}
+          TEST_ADMIN3_EMAILID: ${{ secrets.TEST_ADMIN3_EMAILID }}
+
+          TEST_ADMIN1_PASS: ${{ secrets.TEST_ADMIN1_PASS }}
+          TEST_ADMIN2_PASS: ${{ secrets.TEST_ADMIN2_PASS }}
+          TEST_ADMIN3_PASS: ${{ secrets.TEST_ADMIN3_PASS }}
+
+        run: |
+          printf '%s\n' \
+            "TEST_ADMIN1_EMAILID=$TEST_ADMIN1_EMAILID" \
+            "TEST_ADMIN2_EMAILID=$TEST_ADMIN2_EMAILID" \
+            "TEST_ADMIN3_EMAILID=$TEST_ADMIN3_EMAILID" \
+            "TEST_ADMIN1_PASS=$TEST_ADMIN1_PASS" \
+            "TEST_ADMIN2_PASS=$TEST_ADMIN2_PASS" \
+            "TEST_ADMIN3_PASS=$TEST_ADMIN3_PASS" \
+            > .env
+
+          chmod 600 .env
+
+          echo "Environment file created successfully"
+          
+
+      # 5. Execute Selenium tests using Docker Compose
+      - name: Run automation tests
+        run: |
+          docker compose run --rm qa-automation
+    
+          
+          
+          
+          
+          
+          
+          
+          
+          
+          
+          
+          
+          
+          
+          
+          
+          
+          
+          
+          
+          
+          
+    
