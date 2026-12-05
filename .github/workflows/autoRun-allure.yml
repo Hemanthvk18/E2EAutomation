@@ -25,7 +25,7 @@ on:
       tags:
         description: "Cucumber tags to run (e.g. @Smoke, @Regression)"
         required: true
-        default: "@Regression"
+        default: "@Smoke"
       report_dir:
         description: "Folder name under gh-pages to publish Allure report (default: autoMonthly)"
         required: false
