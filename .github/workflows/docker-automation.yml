@@ -1,31 +1,41 @@
 
 name: Docker Selenium Automation
 
+
 on:
   # Monthly scheduled execution: 11:59 PM IST on the 1st day
   schedule:
     - cron: "29 18 1 * *"
 
-  # Manual execution with inputs
   workflow_dispatch:
     inputs:
-      env:
-        description: "Target environment (for example: qa, dev, staging)"
+      environment:
+        description: "Select environment"
         required: true
-        type: string
-        default: "qa"
+        default: "QA"
+        type: choice
+        options:
+          - QA
+          - UAT
 
       url:
-        description: "Application URL (leave blank to use framework default)"
-        required: false
+        description: "Application URL"
+        required: true
+        default: "https://rahulshettyacademy.com/client"
         type: string
-        default: ""
 
       tags:
-        description: "Cucumber tags (leave blank to run all scenarios)"
-        required: false
+        description: "Cucumber tags"
+        required: true
+        default: "@Regression"
         type: string
-        default: ""
+
+      report_dir:
+        description: "GitHub Pages report directory"
+        required: true
+        default: "dockerLatest"
+        type: string
+
 
 permissions:
   contents: write
@@ -37,6 +47,13 @@ jobs:
     name: Docker Automation and Allure Report
 
     runs-on: ubuntu-latest
+
+    # Resolve values for both scheduled and manual executions
+    env:
+      TEST_ENV: ${{ inputs.environment || 'QA' }}
+      TEST_URL: ${{ inputs.url || 'https://rahulshettyacademy.com/client' }}
+      CUCUMBER_TAGS: ${{ inputs.tags || '@Regression' }}
+      REPORT_DIR: ${{ inputs.report_dir || 'dockerLatest' }}
 
     steps:
       # --------------------------------------------------
