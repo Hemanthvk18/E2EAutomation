@@ -1,0 +1,303 @@
+
+name: Allure Automation
+
+on:
+
+  # ============================================
+  # Automatic Monthly Execution
+  # ============================================
+  schedule:
+    - cron: "59 18 28-31 * *"
+
+  # ============================================
+  # Manual Execution with Custom Inputs
+  # ============================================
+  workflow_dispatch:
+    inputs:
+
+      env:
+        description: "Environment to run tests on"
+        required: true
+        default: "dev"
+        type: choice
+        options:
+          - dev
+          - int
+          - staging
+
+      url:
+        description: "Application URL"
+        required: true
+        default: "https://rahulshettyacademy.com/client"
+        type: string
+
+      browser:
+        description: "Browser to run tests on"
+        required: true
+        default: "chrome"
+        type: choice
+        options:
+          - chrome
+          - firefox
+          - edge
+
+      tags:
+        description: "Cucumber tags to execute"
+        required: true
+        default: "@Regression"
+        type: string
+
+      report_dir:
+        description: "Folder name under gh-pages to publish Allure report"
+        required: false
+        default: "latest"
+        type: string
+
+
+# ============================================
+# GitHub Secrets
+# ============================================
+env:
+
+  TEST_ADMIN1_EMAILID: ${{ secrets.TEST_ADMIN1_EMAILID }}
+  TEST_ADMIN2_EMAILID: ${{ secrets.TEST_ADMIN2_EMAILID }}
+  TEST_ADMIN3_EMAILID: ${{ secrets.TEST_ADMIN3_EMAILID }}
+
+  TEST_ADMIN1_PASS: ${{ secrets.TEST_ADMIN1_PASS }}
+  TEST_ADMIN2_PASS: ${{ secrets.TEST_ADMIN2_PASS }}
+  TEST_ADMIN3_PASS: ${{ secrets.TEST_ADMIN3_PASS }}
+
+
+# ============================================
+# GitHub Permissions
+# ============================================
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+
+jobs:
+
+  test-and-deploy:
+
+    runs-on: ubuntu-latest
+
+    # ============================================
+    # Resolve Manual / Automatic Values
+    # ============================================
+    env:
+
+      TEST_ENV: ${{ inputs.env || 'dev' }}
+
+      TEST_URL: ${{ inputs.url || 'https://rahulshettyacademy.com/client' }}
+
+      TEST_BROWSER: ${{ inputs.browser || 'chrome' }}
+
+      CUCUMBER_TAGS: ${{ inputs.tags || '@Regression' }}
+
+      REPORT_DIR: ${{ inputs.report_dir || (github.event_name == 'schedule' && 'autoMonthly' || 'latest') }}
+
+
+    steps:
+
+      # ============================================
+      # Checkout Source Code
+      # ============================================
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+
+      # ============================================
+      # Setup Java 21
+      # ============================================
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+
+      # ============================================
+      # Verify Chrome Browser
+      # ============================================
+      - name: Verify Chrome
+        run: google-chrome --version
+
+
+      # ============================================
+      # Display Execution Configuration
+      # ============================================
+      - name: Display Execution Details
+        run: |
+          echo "======================================"
+          echo "Execution Type: ${{ github.event_name }}"
+          echo "Environment: $TEST_ENV"
+          echo "Application URL: $TEST_URL"
+          echo "Browser: $TEST_BROWSER"
+          echo "Cucumber Tags: $CUCUMBER_TAGS"
+          echo "Report Directory: $REPORT_DIR"
+          echo "======================================"
+
+
+      # ============================================
+      # Validate GitHub Secrets
+      # ============================================
+      - name: Validate Credentials
+        run: |
+          if [ -z "$TEST_ADMIN1_EMAILID" ] ||
+             [ -z "$TEST_ADMIN2_EMAILID" ] ||
+             [ -z "$TEST_ADMIN3_EMAILID" ] ||
+             [ -z "$TEST_ADMIN1_PASS" ] ||
+             [ -z "$TEST_ADMIN2_PASS" ] ||
+             [ -z "$TEST_ADMIN3_PASS" ]; then
+
+            echo "One or more user credentials are missing"
+            exit 1
+          fi
+
+          echo "Credentials validated successfully"
+
+
+      # ============================================
+      # Clean Previous Reports
+      # ============================================
+      - name: Clean old reports
+        run: |
+          rm -rf target
+          mkdir -p target/allure-results
+
+
+      # ============================================
+      # Run Initial Tests
+      # ============================================
+      - name: Run Initial Tests
+        continue-on-error: true
+        run: |
+          xvfb-run mvn clean test \
+            -Denv="$TEST_ENV" \
+            -Durl="$TEST_URL" \
+            -Dbrowser="$TEST_BROWSER" \
+            -Dheadless=true \
+            -Dcucumber.filter.tags="$CUCUMBER_TAGS" \
+            -DTEST_ADMIN1_EMAILID="$TEST_ADMIN1_EMAILID" \
+            -DTEST_ADMIN2_EMAILID="$TEST_ADMIN2_EMAILID" \
+            -DTEST_ADMIN3_EMAILID="$TEST_ADMIN3_EMAILID" \
+            -DTEST_ADMIN1_PASS="$TEST_ADMIN1_PASS" \
+            -DTEST_ADMIN2_PASS="$TEST_ADMIN2_PASS" \
+            -DTEST_ADMIN3_PASS="$TEST_ADMIN3_PASS" \
+            -DfailIfNoTests=false
+
+
+      # ============================================
+      # Rerun Failed Test Cases
+      # ============================================
+      - name: Rerun Failed Tests
+        if: always() && hashFiles('target/rerun.txt') != ''
+        continue-on-error: true
+        run: |
+          xvfb-run mvn test \
+            -Dtest=testrunner.RerunFailedTestNgRunner \
+            -Denv="$TEST_ENV" \
+            -Durl="$TEST_URL" \
+            -Dbrowser="$TEST_BROWSER" \
+            -Dheadless=true \
+            -DTEST_ADMIN1_EMAILID="$TEST_ADMIN1_EMAILID" \
+            -DTEST_ADMIN2_EMAILID="$TEST_ADMIN2_EMAILID" \
+            -DTEST_ADMIN3_EMAILID="$TEST_ADMIN3_EMAILID" \
+            -DTEST_ADMIN1_PASS="$TEST_ADMIN1_PASS" \
+            -DTEST_ADMIN2_PASS="$TEST_ADMIN2_PASS" \
+            -DTEST_ADMIN3_PASS="$TEST_ADMIN3_PASS" \
+            -DfailIfNoTests=false
+
+
+      # ============================================
+      # Debug Target Folder
+      # ============================================
+      - name: Debug Target Folder
+        if: always()
+        run: |
+          echo "========== TARGET FOLDER =========="
+          ls -R target || echo "Target folder not found"
+
+
+      # ============================================
+      # Generate Allure Report
+      # ============================================
+      - name: Generate Allure Report
+        if: always()
+        run: |
+          mvn io.qameta.allure:allure-maven:report
+
+
+      # ============================================
+      # Verify Allure Report
+      # ============================================
+      - name: Verify Allure Report
+        if: always()
+        run: |
+          echo "========== ALLURE REPORT =========="
+          ls -R target/site || echo "Allure report not generated"
+
+
+      # ============================================
+      # Upload Reports as Artifact
+      # ============================================
+      - name: Upload Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: automation-test-reports
+          path: |
+            target/surefire-reports/
+            target/allure-results/
+            target/site/allure-maven-plugin/
+          if-no-files-found: warn
+
+
+      # ============================================
+      # Deploy Allure Report to GitHub Pages
+      # ============================================
+      - name: Deploy Allure Report
+        if: always()
+        uses: peaceiris/actions-gh-pages@v3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./target/site/allure-maven-plugin
+          destination_dir: ${{ env.REPORT_DIR }}
+          publish_branch: gh-pages
+          keep_files: true
+
+
+      # ============================================
+      # Print Final Report URL
+      # ============================================
+      - name: Print Report URL
+        if: always()
+        run: |
+          echo "==========================================="
+          echo "Allure Report Published"
+          echo "==========================================="
+          echo "Environment: $TEST_ENV"
+          echo "Cucumber Tag: $CUCUMBER_TAGS"
+          echo "Report Directory: $REPORT_DIR"
+          echo ""
+          echo "GitHub Pages URL:"
+          echo "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/$REPORT_DIR/"
+
+
+      # ============================================
+      # Add Report Link to Job Summary
+      # ============================================
+      - name: Add Report Link to Job Summary
+        if: always()
+        run: |
+          echo "## Allure Automation Report" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- Environment: $TEST_ENV" >> $GITHUB_STEP_SUMMARY
+          echo "- URL: $TEST_URL" >> $GITHUB_STEP_SUMMARY
+          echo "- Browser: $TEST_BROWSER" >> $GITHUB_STEP_SUMMARY
+          echo "- Cucumber Tags: $CUCUMBER_TAGS" >> $GITHUB_STEP_SUMMARY
+          echo "- Report Directory: $REPORT_DIR" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "[Open Allure Report](https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/$REPORT_DIR/)" >> $GITHUB_STEP_SUMMARY
