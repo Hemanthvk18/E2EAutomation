@@ -169,6 +169,7 @@ jobs:
       - name: Run Docker tests and rerun failures
         shell: bash
         id: run_tests
+        continue-on-error: true
         run: |
           set -e
 
@@ -229,31 +230,32 @@ jobs:
                 echo "No failed scenarios found in target/rerun.txt."
               fi
 
-              printf "%s\n" "$TEST_STATUS" > /app/docker-reports/test-exit-code
-
               echo "======================================"
               echo "Test execution and rerun phase completed."
               echo "Allure reporting will continue."
               echo "======================================"
 
-              # Preserve the test status for the final workflow step, after reporting.
-              exit 0
+              exit "$TEST_STATUS"
             '
 
       # --------------------------------------------------
-      # 9. Generate Allure HTML report
+      # 9. Generate the Allure report using the same Maven plugin as automation.yml
       # --------------------------------------------------
       - name: Generate Allure report
         id: generate_report
         if: always()
         run: |
           docker compose run --rm \
-            --entrypoint allure \
+            --entrypoint bash \
             qa-automation \
-            generate \
-            /app/docker-reports/allure-results \
-            --clean \
-            -o /app/docker-reports/allure-reports
+            -lc '
+              set -e
+              mvn io.qameta.allure:allure-maven:report \
+                -Dallure.results.directory=/app/docker-reports/allure-results
+              mkdir -p /app/docker-reports/allure-reports
+              cp -R target/site/allure-report/. \
+                /app/docker-reports/allure-reports/
+            '
 
       # --------------------------------------------------
       # 10. Verify Allure report
@@ -280,7 +282,6 @@ jobs:
           path: |
             docker-reports/allure-results
             docker-reports/allure-reports
-            docker-reports/test-exit-code
           if-no-files-found: warn
           retention-days: 30
 
@@ -339,9 +340,7 @@ jobs:
       # 15. Fail the workflow after report publishing if tests failed
       # --------------------------------------------------
       - name: Mark workflow failed when tests fail
-        if: always() && steps.run_tests.outcome == 'success'
+        if: always() && steps.run_tests.outcome == 'failure'
         run: |
-          if [ -s docker-reports/test-exit-code ] && [ "$(cat docker-reports/test-exit-code)" -ne 0 ]; then
-            echo "Docker test execution failed. See the Allure report and uploaded artifacts."
-            exit 1
-          fi
+          echo "Docker test execution failed. See the Allure report and uploaded artifacts."
+          exit 1
