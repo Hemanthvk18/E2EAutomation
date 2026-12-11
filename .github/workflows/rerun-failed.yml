@@ -164,8 +164,13 @@ jobs:
         id: generate_report
         if: always()
         run: |
+          if [ ! -d target/allure-results ]; then
+            echo "Allure results directory target/allure-results does not exist."
+            exit 1
+          fi
+
           mvn io.qameta.allure:allure-maven:report \
-            -Dallure.results.directory=target/allure-results
+            -Dallure.results.directory=allure-results
 
       - name: Verify updated Allure report
         id: verify_report
