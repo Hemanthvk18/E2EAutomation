@@ -250,6 +250,10 @@ jobs:
             qa-automation \
             -lc '
               set -e
+              apt-get update
+              apt-get install -y --no-install-recommends libatomic1
+              rm -rf /var/lib/apt/lists/*
+
               mvn io.qameta.allure:allure-maven:report \
                 -Dallure.results.directory=/app/docker-reports/allure-results
               mkdir -p /app/docker-reports/allure-reports
