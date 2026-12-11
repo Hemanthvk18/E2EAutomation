@@ -1,5 +1,5 @@
 
-name: Allure Automation
+name: Cucumber Automation
 
 on:
 
@@ -116,6 +116,7 @@ jobs:
         with:
           java-version: "21"
           distribution: "temurin"
+          cache: maven
 
 
       # ============================================
@@ -212,6 +213,50 @@ jobs:
 
 
       # ============================================
+      # Restore Allure History for Trend Charts
+      # ============================================
+      - name: Checkout previous Allure report
+        if: always()
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: gh-pages
+          sparse-checkout: ${{ env.REPORT_DIR }}/history
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+
+      - name: Restore Allure history and add run metadata
+        if: always()
+        run: |
+          mkdir -p target/allure-results
+
+          if [ -d "gh-pages/$REPORT_DIR/history" ]; then
+            cp -R "gh-pages/$REPORT_DIR/history" target/allure-results/
+          fi
+
+          cat > target/allure-results/environment.properties <<EOF
+          Environment=$TEST_ENV
+          Application URL=$TEST_URL
+          Browser=$TEST_BROWSER
+          Cucumber Tags=$CUCUMBER_TAGS
+          Execution=${{ github.event_name }}
+          EOF
+
+          cat > target/allure-results/executor.json <<EOF
+          {
+            "name": "GitHub Actions",
+            "type": "github",
+            "url": "${{ github.server_url }}/${{ github.repository }}/actions",
+            "buildOrder": ${{ github.run_number }},
+            "buildName": "${{ github.workflow }} #${{ github.run_number }}",
+            "buildUrl": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          }
+          EOF
+
+
+      # ============================================
       # Debug Target Folder
       # ============================================
       - name: Debug Target Folder
@@ -225,6 +270,7 @@ jobs:
       # Generate Allure Report
       # ============================================
       - name: Generate Allure Report
+        id: generate_report
         if: always()
         run: |
           mvn io.qameta.allure:allure-maven:report
@@ -237,7 +283,11 @@ jobs:
         if: always()
         run: |
           echo "========== ALLURE REPORT =========="
-          ls -R target/site || echo "Allure report not generated"
+          if [ ! -s target/site/allure-report/index.html ]; then
+            echo "Allure report was not generated at target/site/allure-report"
+            exit 1
+          fi
+          ls -la target/site/allure-report
 
 
       # ============================================
@@ -247,23 +297,24 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: automation-test-reports
+          name: allure-report-${{ github.run_number }}
           path: |
             target/surefire-reports/
             target/allure-results/
-            target/site/allure-maven-plugin/
+            target/site/allure-report/
           if-no-files-found: warn
+          retention-days: 30
 
 
       # ============================================
       # Deploy Allure Report to GitHub Pages
       # ============================================
       - name: Deploy Allure Report
-        if: always()
-        uses: peaceiris/actions-gh-pages@v3
+        if: always() && steps.generate_report.outcome == 'success'
+        uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./target/site/allure-maven-plugin
+          publish_dir: ./target/site/allure-report
           destination_dir: ${{ env.REPORT_DIR }}
           publish_branch: gh-pages
           keep_files: true
@@ -273,7 +324,7 @@ jobs:
       # Print Final Report URL
       # ============================================
       - name: Print Report URL
-        if: always()
+        if: always() && steps.generate_report.outcome == 'success'
         run: |
           echo "==========================================="
           echo "Allure Report Published"
@@ -290,7 +341,7 @@ jobs:
       # Add Report Link to Job Summary
       # ============================================
       - name: Add Report Link to Job Summary
-        if: always()
+        if: always() && steps.generate_report.outcome == 'success'
         run: |
           echo "## Allure Automation Report" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
