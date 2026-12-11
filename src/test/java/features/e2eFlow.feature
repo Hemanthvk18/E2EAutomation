@@ -16,7 +16,7 @@ Feature: Product Search After Admin Login
       When user selects "<Country Name>" in order page
       Then user clicks "Place Order" "a" in "Order page"
       And user navigates to "thanks" page
-      Then verify successfully order message "failed FOR THE ORDER."
+      Then verify successfully order message "THANKYOU FOR THE ORDER."
       And save order number for "<Product Name>"
 
       Examples:
