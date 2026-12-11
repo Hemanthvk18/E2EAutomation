@@ -348,3 +348,4 @@ jobs:
         run: |
           echo "Docker test execution failed. See the Allure report and uploaded artifacts."
           exit 1
+          
