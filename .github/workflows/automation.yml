@@ -212,6 +212,19 @@ jobs:
             -DfailIfNoTests=false
 
 
+      # Save only scenarios still failing after the automatic retry.
+      - name: Save remaining failed scenarios for a separate rerun workflow
+        if: always()
+        run: |
+          mkdir -p target/automation-rerun-data
+          if [ -s target/rerun.txt ]; then
+            cp target/rerun.txt target/automation-rerun-data/rerun.txt
+            echo "Saved scenarios still failing after the automatic retry."
+          else
+            echo "No failed scenarios remain after the automatic retry."
+          fi
+
+
       # ============================================
       # Restore Allure History for Trend Charts
       # ============================================
@@ -288,6 +301,28 @@ jobs:
             exit 1
           fi
           ls -la target/site/allure-report
+
+
+      - name: Save report history for a separate rerun workflow
+        if: always()
+        run: |
+          if [ -d target/site/allure-report/history ]; then
+            mkdir -p target/automation-rerun-data/history
+            cp -R target/site/allure-report/history/. \
+              target/automation-rerun-data/history/
+          fi
+
+
+      - name: Upload failed-scenario rerun input
+        if: always() && hashFiles('target/automation-rerun-data/rerun.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: automation-rerun-data
+          path: |
+            target/automation-rerun-data/
+            target/allure-results/
+          if-no-files-found: error
+          retention-days: 30
 
 
       # ============================================
