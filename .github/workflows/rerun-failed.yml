@@ -1,0 +1,218 @@
+name: Rerun Failed Scenarios
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Run ID of the original Cucumber Automation workflow"
+        required: true
+        type: string
+      report_dir:
+        description: "Same GitHub Pages directory used by the original run"
+        required: true
+        default: "latest"
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  rerun-failed:
+    name: Rerun failed scenarios and update Allure
+    runs-on: ubuntu-latest
+    env:
+      SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+      REPORT_DIR: ${{ inputs.report_dir }}
+      TEST_ADMIN1_EMAILID: ${{ secrets.TEST_ADMIN1_EMAILID }}
+      TEST_ADMIN2_EMAILID: ${{ secrets.TEST_ADMIN2_EMAILID }}
+      TEST_ADMIN3_EMAILID: ${{ secrets.TEST_ADMIN3_EMAILID }}
+      TEST_ADMIN1_PASS: ${{ secrets.TEST_ADMIN1_PASS }}
+      TEST_ADMIN2_PASS: ${{ secrets.TEST_ADMIN2_PASS }}
+      TEST_ADMIN3_PASS: ${{ secrets.TEST_ADMIN3_PASS }}
+
+    steps:
+      - name: Validate inputs and credentials
+        shell: bash
+        run: |
+          if [[ ! "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "source_run_id must be the numeric GitHub Actions run ID."
+            exit 1
+          fi
+
+          if [ -z "$REPORT_DIR" ]; then
+            echo "report_dir must match the directory used by the original run."
+            exit 1
+          fi
+
+          if [ -z "$TEST_ADMIN1_EMAILID" ] ||
+             [ -z "$TEST_ADMIN2_EMAILID" ] ||
+             [ -z "$TEST_ADMIN3_EMAILID" ] ||
+             [ -z "$TEST_ADMIN1_PASS" ] ||
+             [ -z "$TEST_ADMIN2_PASS" ] ||
+             [ -z "$TEST_ADMIN3_PASS" ]; then
+            echo "One or more user credentials are missing."
+            exit 1
+          fi
+
+      - name: Checkout current code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: temurin
+          cache: maven
+
+      - name: Verify Chrome
+        run: google-chrome --version
+
+      - name: Download original failed-scenario inputs
+        uses: actions/download-artifact@v4
+        with:
+          name: automation-rerun-data
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: rerun-input
+
+      - name: Restore failed scenarios, results, history, and test settings
+        id: restore_inputs
+        shell: bash
+        run: |
+          FAILED_SCENARIOS="rerun-input/automation-rerun-data/rerun.txt"
+          SOURCE_RESULTS="rerun-input/allure-results"
+
+          if [ ! -s "$FAILED_SCENARIOS" ]; then
+            echo "The original run has no saved failed-scenario list."
+            echo "Confirm it produced the automation-rerun-data artifact."
+            exit 1
+          fi
+
+          if [ ! -d "$SOURCE_RESULTS" ]; then
+            echo "The original run artifact does not contain Allure results."
+            exit 1
+          fi
+
+          mkdir -p target/allure-results
+          cp -R "$SOURCE_RESULTS"/. target/allure-results/
+          cp "$FAILED_SCENARIOS" target/rerun.txt
+
+          ORIGINAL_HISTORY="rerun-input/automation-rerun-data/history"
+          if [ -d "$ORIGINAL_HISTORY" ]; then
+            rm -rf target/allure-results/history
+            mkdir -p target/allure-results/history
+            cp -R "$ORIGINAL_HISTORY"/. target/allure-results/history/
+          fi
+
+          get_property() {
+            awk -v key="$1" 'index($0, key "=") == 1 {
+              print substr($0, length(key) + 2)
+              exit
+            }' target/allure-results/environment.properties 2>/dev/null || true
+          }
+
+          {
+            echo "test_env=$(get_property Environment)"
+            echo "test_url=$(get_property 'Application URL')"
+            echo "test_browser=$(get_property Browser)"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Scenarios queued for rerun:"
+          cat target/rerun.txt
+
+      - name: Run only the saved failed scenarios
+        id: rerun_tests
+        continue-on-error: true
+        shell: bash
+        env:
+          TEST_ENV: ${{ steps.restore_inputs.outputs.test_env }}
+          TEST_URL: ${{ steps.restore_inputs.outputs.test_url }}
+          TEST_BROWSER: ${{ steps.restore_inputs.outputs.test_browser }}
+        run: |
+          xvfb-run mvn test \
+            -Dtest=testrunner.RerunFailedTestNgRunner \
+            -Denv="${TEST_ENV:-dev}" \
+            -Durl="${TEST_URL:-https://rahulshettyacademy.com/client}" \
+            -Dbrowser="${TEST_BROWSER:-chrome}" \
+            -Dheadless=true \
+            -Dallure.results.directory=target/allure-results \
+            -DTEST_ADMIN1_EMAILID="$TEST_ADMIN1_EMAILID" \
+            -DTEST_ADMIN2_EMAILID="$TEST_ADMIN2_EMAILID" \
+            -DTEST_ADMIN3_EMAILID="$TEST_ADMIN3_EMAILID" \
+            -DTEST_ADMIN1_PASS="$TEST_ADMIN1_PASS" \
+            -DTEST_ADMIN2_PASS="$TEST_ADMIN2_PASS" \
+            -DTEST_ADMIN3_PASS="$TEST_ADMIN3_PASS" \
+            -DfailIfNoTests=false
+
+      - name: Update Allure executor metadata
+        if: always()
+        run: |
+          cat > target/allure-results/executor.json <<EOF
+          {
+            "name": "GitHub Actions",
+            "type": "github",
+            "url": "${{ github.server_url }}/${{ github.repository }}/actions",
+            "buildOrder": ${{ github.run_number }},
+            "buildName": "Failed-scenario rerun for run $SOURCE_RUN_ID",
+            "buildUrl": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+            "reportUrl": "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/$REPORT_DIR/"
+          }
+          EOF
+
+      - name: Generate the updated Allure report
+        id: generate_report
+        if: always()
+        run: |
+          mvn io.qameta.allure:allure-maven:report \
+            -Dallure.results.directory=target/allure-results
+
+      - name: Verify updated Allure report
+        id: verify_report
+        if: always() && steps.generate_report.outcome == 'success'
+        run: |
+          if [ ! -s target/site/allure-report/index.html ]; then
+            echo "The updated Allure report was not generated."
+            exit 1
+          fi
+
+      - name: Upload updated Allure report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rerun-allure-report-${{ github.run_number }}
+          path: |
+            target/rerun.txt
+            target/allure-results/
+            target/site/allure-report/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Publish updated report to GitHub Pages
+        if: always() && steps.verify_report.outcome == 'success'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./target/site/allure-report
+          destination_dir: ${{ env.REPORT_DIR }}
+          publish_branch: gh-pages
+          keep_files: true
+
+      - name: Add rerun details to job summary
+        if: always()
+        run: |
+          {
+            echo "## Failed Scenario Rerun"
+            echo ""
+            echo "- Original run ID: $SOURCE_RUN_ID"
+            echo "- Report directory: $REPORT_DIR"
+            echo "- Rerun status: ${{ steps.rerun_tests.outcome }}"
+            echo ""
+            echo "[Open updated Allure report](https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/$REPORT_DIR/)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail workflow if rerun scenarios failed
+        if: always() && steps.rerun_tests.outcome == 'failure'
+        run: |
+          echo "One or more rerun scenarios failed. The updated Allure report has still been published."
+          exit 1
