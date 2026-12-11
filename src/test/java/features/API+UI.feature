@@ -17,3 +17,6 @@ Feature: API Automation using RestAssured
       | ZARA COAT 3     |
       | iphone 13 pro   |
     Then user places order using API and validate the same order in UI
+
+
+
