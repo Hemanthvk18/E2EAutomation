@@ -54,6 +54,7 @@ jobs:
       TEST_URL: ${{ inputs.url || 'https://rahulshettyacademy.com/client' }}
       CUCUMBER_TAGS: ${{ inputs.tags || '@Regression' }}
       REPORT_DIR: ${{ inputs.report_dir || 'dockerLatest' }}
+      TEST_BROWSER: chrome
 
     steps:
       # --------------------------------------------------
@@ -61,16 +62,6 @@ jobs:
       # --------------------------------------------------
       - name: Checkout source code
         uses: actions/checkout@v4
-
-      # --------------------------------------------------
-      # 2. Resolve manual inputs / scheduled defaults
-      # --------------------------------------------------
-      - name: Set execution parameters
-        shell: bash
-        run: |
-          echo "TEST_ENV=${{ inputs.env || 'qa' }}" >> "$GITHUB_ENV"
-          echo "TEST_URL=${{ inputs.url || '' }}" >> "$GITHUB_ENV"
-          echo "CUCUMBER_TAGS=${{ inputs.tags || '' }}" >> "$GITHUB_ENV"
 
       # --------------------------------------------------
       # 3. Verify Docker
@@ -121,30 +112,50 @@ jobs:
       # --------------------------------------------------
       - name: Prepare Allure directories
         run: |
-          mkdir -p docker-reports/allure-results
-          mkdir -p docker-reports/allure-reports
-          mkdir -p docker-reports/history
+          rm -rf docker-reports/allure-results docker-reports/allure-reports
+          mkdir -p docker-reports/allure-results docker-reports/allure-reports docker-reports/history
+
+          cat > docker-reports/allure-results/environment.properties <<EOF
+          Environment=$TEST_ENV
+          Application URL=$TEST_URL
+          Browser=$TEST_BROWSER
+          Cucumber Tags=$CUCUMBER_TAGS
+          Execution=Docker Compose on GitHub Actions
+          EOF
+
+          cat > docker-reports/allure-results/executor.json <<EOF
+          {
+            "name": "GitHub Actions",
+            "type": "github",
+            "url": "${{ github.server_url }}/${{ github.repository }}/actions",
+            "buildOrder": ${{ github.run_number }},
+            "buildName": "${{ github.workflow }} #${{ github.run_number }}",
+            "buildUrl": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+            "reportUrl": "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/$REPORT_DIR/"
+          }
+          EOF
 
       # --------------------------------------------------
       # 7. Retrieve previous Allure history
       # --------------------------------------------------
       - name: Checkout previous GitHub Pages report
-        id: previous-report
         uses: actions/checkout@v4
         continue-on-error: true
         with:
           ref: gh-pages
           path: gh-pages
           fetch-depth: 1
+          sparse-checkout: ${{ env.REPORT_DIR }}/history
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Restore Allure trend history
         shell: bash
         run: |
-          if [ -d "gh-pages/dockerLatest/history" ]; then
+          if [ -d "gh-pages/$REPORT_DIR/history" ]; then
             mkdir -p docker-reports/allure-results/history
 
-            cp -R gh-pages/dockerLatest/history/. \
+            cp -R "gh-pages/$REPORT_DIR/history/." \
               docker-reports/allure-results/history/
 
             echo "Previous Allure history restored."
@@ -157,18 +168,20 @@ jobs:
       # --------------------------------------------------
       - name: Run Docker tests and rerun failures
         shell: bash
-        env:
-          TEST_ENV: ${{ env.TEST_ENV }}
-          TEST_URL: ${{ env.TEST_URL }}
-          CUCUMBER_TAGS: ${{ env.CUCUMBER_TAGS }}
+        id: run_tests
         run: |
+          set -e
+
           docker compose run --rm \
             -e TEST_ENV="$TEST_ENV" \
             -e TEST_URL="$TEST_URL" \
             -e CUCUMBER_TAGS="$CUCUMBER_TAGS" \
+            -e TEST_BROWSER="$TEST_BROWSER" \
             --entrypoint bash \
             qa-automation \
             -lc '
+              set +e
+
               echo "Environment: $TEST_ENV"
               echo "Application URL: $TEST_URL"
               echo "Cucumber tags: ${CUCUMBER_TAGS:-All scenarios}"
@@ -176,9 +189,9 @@ jobs:
               MVN_ARGS=(
                 "-Denv=$TEST_ENV"
                 "-Durl=$TEST_URL"
-                "-Dallure.results.directory=docker-reports/allure-results"
-                "-Dallure.report.directory=docker-reports/allure-reports"
-                "-Dallure.history.directory=docker-reports"
+                "-Dbrowser=$TEST_BROWSER"
+                "-Dheadless=true"
+                "-Dallure.results.directory=/app/docker-reports/allure-results"
               )
 
               if [[ -n "$CUCUMBER_TAGS" ]]; then
@@ -190,9 +203,9 @@ jobs:
               echo "======================================"
 
               mvn clean test "${MVN_ARGS[@]}"
-              MAIN_STATUS=$?
+              TEST_STATUS=$?
 
-              echo "Main test execution exit code: $MAIN_STATUS"
+              echo "Main test execution exit code: $TEST_STATUS"
 
               if [[ -s target/rerun.txt ]]; then
 
@@ -208,18 +221,22 @@ jobs:
                 RERUN_STATUS=$?
 
                 echo "Failed-test rerun exit code: $RERUN_STATUS"
+                if [[ "$RERUN_STATUS" -ne 0 ]]; then
+                  TEST_STATUS=$RERUN_STATUS
+                fi
 
               else
                 echo "No failed scenarios found in target/rerun.txt."
               fi
+
+              printf "%s\n" "$TEST_STATUS" > /app/docker-reports/test-exit-code
 
               echo "======================================"
               echo "Test execution and rerun phase completed."
               echo "Allure reporting will continue."
               echo "======================================"
 
-              # Intentionally return success even if tests fail.
-              # This allows Allure report generation and publishing.
+              # Preserve the test status for the final workflow step, after reporting.
               exit 0
             '
 
@@ -227,6 +244,7 @@ jobs:
       # 9. Generate Allure HTML report
       # --------------------------------------------------
       - name: Generate Allure report
+        id: generate_report
         if: always()
         run: |
           docker compose run --rm \
@@ -241,9 +259,10 @@ jobs:
       # 10. Verify Allure report
       # --------------------------------------------------
       - name: Verify Allure report
-        if: always()
+        id: verify_report
+        if: always() && steps.generate_report.outcome == 'success'
         run: |
-          if [ -f docker-reports/allure-reports/index.html ]; then
+          if [ -s docker-reports/allure-reports/index.html ]; then
             echo "Allure report generated successfully."
           else
             echo "Allure report was not generated."
@@ -257,10 +276,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: docker-allure-report
+          name: docker-allure-report-${{ github.run_number }}
           path: |
             docker-reports/allure-results
             docker-reports/allure-reports
+            docker-reports/test-exit-code
           if-no-files-found: warn
           retention-days: 30
 
@@ -268,20 +288,20 @@ jobs:
       # 12. Publish report to GitHub Pages
       # --------------------------------------------------
       - name: Deploy Allure report to GitHub Pages
-        if: success()
-        uses: peaceiris/actions-gh-pages@v3
+        if: always() && steps.verify_report.outcome == 'success'
+        uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: gh-pages
           publish_dir: docker-reports/allure-reports
-          destination_dir: dockerLatest
+          destination_dir: ${{ env.REPORT_DIR }}
           keep_files: true
 
       # --------------------------------------------------
       # 13. Print report URL
       # --------------------------------------------------
       - name: Display Allure report URL
-        if: success()
+        if: always() && steps.verify_report.outcome == 'success'
         run: |
           echo "======================================"
           echo "Docker Automation Completed"
@@ -292,7 +312,7 @@ jobs:
           echo "Cucumber tags: ${CUCUMBER_TAGS:-All scenarios}"
 
           echo "Allure Report:"
-          echo "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/dockerLatest/"
+          echo "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/$REPORT_DIR/"
 
       # --------------------------------------------------
       # 14. GitHub Actions summary
@@ -309,8 +329,19 @@ jobs:
             echo "| Application URL | $TEST_URL |"
             echo "| Cucumber Tags | ${CUCUMBER_TAGS:-All scenarios} |"
             echo "| Execution | Docker Compose |"
-            echo "| Allure Report | dockerLatest |"
+            echo "| Allure Report | $REPORT_DIR |"
             echo ""
             echo "Report URL:"
-            echo "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/dockerLatest/"
+            echo "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/$REPORT_DIR/"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # --------------------------------------------------
+      # 15. Fail the workflow after report publishing if tests failed
+      # --------------------------------------------------
+      - name: Mark workflow failed when tests fail
+        if: always() && steps.run_tests.outcome == 'success'
+        run: |
+          if [ -s docker-reports/test-exit-code ] && [ "$(cat docker-reports/test-exit-code)" -ne 0 ]; then
+            echo "Docker test execution failed. See the Allure report and uploaded artifacts."
+            exit 1
+          fi
