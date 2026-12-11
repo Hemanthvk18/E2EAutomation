@@ -1,0 +1,10 @@
+plugins:
+  awesome:
+    options:
+      reportName: "Automation Test Execution Report"
+      reportLanguage: "en"
+      theme: "dark"
+
+      # Group test scenarios by Cucumber feature
+      groupBy:
+        - feature
