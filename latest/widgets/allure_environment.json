@@ -1,1 +1,1 @@
-[{"name":"BROWSER","values":["CHROME"]},{"name":"OS","values":["LINUX"]},{"name":"URL","values":["https://rahulshettyacademy.com/client"]}]
+[{"name":"Environment","values":["dev"]},{"name":"Application","values":["URL=https://rahulshettyacademy.com/client"]},{"name":"Browser","values":["chrome"]},{"name":"Cucumber","values":["Tags=@Smoke or @NewTestCase"]},{"name":"Execution","values":["pull_request"]}]
