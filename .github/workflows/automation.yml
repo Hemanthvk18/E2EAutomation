@@ -53,12 +53,12 @@ on:
         type: string
 
   # ============================================
-  # Pull Request Trigger (New)
+  # Pull Request Trigger
   # Execute Smoke and New Test Cases
   # ============================================
   pull_request:
     branches:
-      - main
+      - master
 
   # ============================================
   # Push Trigger (New)
@@ -66,7 +66,7 @@ on:
   # ============================================
   push:
     branches:
-      - main
+      - master
 
 
 # ============================================
