@@ -1,4 +1,3 @@
-
 name: Cucumber Automation
 
 on:
@@ -82,7 +81,6 @@ env:
   TEST_ADMIN1_PASS: ${{ secrets.TEST_ADMIN1_PASS }}
   TEST_ADMIN2_PASS: ${{ secrets.TEST_ADMIN2_PASS }}
   TEST_ADMIN3_PASS: ${{ secrets.TEST_ADMIN3_PASS }}
-
 
 # ============================================
 # GitHub Permissions
