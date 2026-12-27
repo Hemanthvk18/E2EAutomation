@@ -1,1 +1,1 @@
-{"tags":["admin","APIAddToCart","APILogin","APIPlaceOrder","APIRegression","CompletePage","LoginPage","module:API","module:CompeteFlow","module:Login","NewTestCase","orderProductE2E","Regression","Smoke","ValidLogin"],"categories":["Product errors"]}
+{"tags":["admin","APILogin","CartPage","CompletePage","LoginPage","module:CART","module:CompeteFlow","module:HomePage","NewTestCase","orderProductE2E","Regression","SearchProduct","VerifyCartPageDetails"],"categories":["Product errors"]}

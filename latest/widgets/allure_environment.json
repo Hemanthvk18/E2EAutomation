@@ -1,1 +1,1 @@
-[{"name":"Environment","values":["dev"]},{"name":"Application","values":["URL=https://rahulshettyacademy.com/client"]},{"name":"Browser","values":["chrome"]},{"name":"Cucumber","values":["Tags=@Smoke or @NewTestCase"]},{"name":"Execution","values":["pull_request"]}]
+[{"name":"Environment","values":["dev"]},{"name":"Application","values":["URL=https://rahulshettyacademy.com/client"]},{"name":"Browser","values":["chrome"]},{"name":"Cucumber","values":["Tags=@Regression"]},{"name":"Execution","values":["push"]}]
