@@ -53,6 +53,22 @@ on:
         default: "latest"
         type: string
 
+  # ============================================
+  # Pull Request Trigger (New)
+  # Execute Smoke and New Test Cases
+  # ============================================
+  pull_request:
+    branches:
+      - main
+
+  # ============================================
+  # Push Trigger (New)
+  # Execute Regression Tests
+  # ============================================
+  push:
+    branches:
+      - main
+
 
 # ============================================
 # GitHub Secrets
@@ -94,7 +110,11 @@ jobs:
 
       TEST_BROWSER: ${{ inputs.browser || 'chrome' }}
 
-      CUCUMBER_TAGS: ${{ inputs.tags || '@Regression' }}
+      # PR      -> Smoke OR New Test Cases
+      # Push    -> Regression
+      # Manual  -> User-selected tags
+      # Schedule -> Regression (existing default)
+      CUCUMBER_TAGS: ${{ inputs.tags || (github.event_name == 'pull_request' && '@Smoke or @NewTestCase') || '@Regression' }}
 
       REPORT_DIR: ${{ inputs.report_dir || (github.event_name == 'schedule' && 'autoMonthly' || 'latest') }}
 
@@ -171,6 +191,7 @@ jobs:
 
       # ============================================
       # Run Initial Tests
+      # Tags are resolved based on the trigger
       # ============================================
       - name: Run Initial Tests
         continue-on-error: true

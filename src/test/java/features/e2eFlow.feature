@@ -5,7 +5,7 @@ Feature: Product Search After Admin Login
     Given admin user is logged in to the application
 
   Rule:End to End process of ordering a product from homepage to confirm page
-    @orderProductE2E
+    @orderProductE2E  @NewTestCase
     Scenario Outline: Verify the user can order the product "<Product Name>" successfully from homepage to confirm page
       When user adds "<Product Name>" to cart from homepage
       And user clicks on Cart button in homepage
